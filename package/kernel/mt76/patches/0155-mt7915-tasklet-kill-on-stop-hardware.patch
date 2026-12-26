@@ -1,0 +1,11 @@
+--- a/mt7915/init.c
++++ b/mt7915/init.c
+@@ -1217,7 +1217,7 @@
+ 	mt7915_mcu_exit(dev);
+ 	mt76_connac2_tx_token_put(&dev->mt76);
+ 	mt7915_dma_cleanup(dev);
+-	tasklet_disable(&dev->mt76.irq_tasklet);
++	tasklet_kill(&dev->mt76.irq_tasklet);
+ 
+ 	if (is_mt798x(&dev->mt76))
+ 		mt7986_wmac_disable(dev);

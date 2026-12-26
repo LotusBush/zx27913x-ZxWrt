@@ -1,0 +1,38 @@
+#!/bin/sh /etc/rc.common
+# SKD848: stage MT7915 EEPROM from the read-only "wlan" JFFS2 partition
+# before kmodloader loads mt7915e (boot START=10). The firmware hotplug
+# callback (11-mt76-caldata) fires only AFTER request_firmware fails, which
+# is too late for the PCI probe, so staging here makes calibration real.
+START=05
+
+boot() {
+	. /lib/functions.sh
+	[ "$(board_name)" = "zte,skd848" ] || return 0
+
+	[ -e /lib/firmware/mediatek/mt7915_eeprom_dbdc.bin ] && return 0
+	[ -e /lib/firmware/mediatek/mt7915_eeprom.bin ] && return 0
+
+	mnt="/tmp/skd848-caldata.$$"
+	mkdir -p "$mnt" || return 0
+	mount -t jffs2 -o ro mtd:wlan "$mnt" 2>/dev/null || {
+		rmdir "$mnt" 2>/dev/null
+		return 0
+	}
+
+	src=""
+	for cand in "$mnt/MT7915_EEPROM.bin" "$mnt/caldata/MT7915_EEPROM.bin" "$mnt/caldata"; do
+		[ -s "$cand" ] && { src="$cand"; break; }
+	done
+
+	if [ -n "$src" ]; then
+		mkdir -p /lib/firmware/mediatek
+		cp -f "$src" /lib/firmware/mediatek/mt7915_eeprom.bin
+		cp -f "$src" /lib/firmware/mediatek/mt7915_eeprom_dbdc.bin
+		chmod 0644 /lib/firmware/mediatek/mt7915_eeprom.bin \
+			/lib/firmware/mediatek/mt7915_eeprom_dbdc.bin
+	fi
+
+	umount "$mnt" 2>/dev/null
+	rmdir "$mnt" 2>/dev/null
+
+}

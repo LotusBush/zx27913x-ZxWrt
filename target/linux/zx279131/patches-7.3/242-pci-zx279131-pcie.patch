@@ -103,17 +103,26 @@
 +static void zx279131_enable_cci(struct zx279131_pcie *zp)
 +{
 +	unsigned long flags;
++	bool need_wait = false;
 +	int i;
 +
 +	spin_lock_irqsave(&zx279131_pcie_lock, flags);
-+	if (zx279131_cci_done) {
-+		spin_unlock_irqrestore(&zx279131_pcie_lock, flags);
-+		return;
++	if (!zx279131_cci_done) {
++		writel(0x3, zp->cci + ZX_CCI_S3_SNOOP);
++		zx279131_cci_done = true;
++		need_wait = true;
 +	}
-+	zx279131_cci_done = true;
-+	writel(readl(zp->cci + ZX_CCI_S3_SNOOP) | 0x3,
-+	       zp->cci + ZX_CCI_S3_SNOOP);
 +	spin_unlock_irqrestore(&zx279131_pcie_lock, flags);
++
++	if (!need_wait)
++		return;
++
++	writel(0x20, zp->sysctrl + 0x58);
++	writel(0x20, zp->sysctrl + 0x5c);
++	writel(0x20, zp->sysctrl + 0x60);
++	writel(0x20, zp->sysctrl + 0x64);
++	writel(0x20, zp->sysctrl + 0x70);
++	writel(0x20, zp->sysctrl + 0x74);
 +
 +	for (i = 0; i < 1000; i++) {
 +		if (!(readl(zp->cci + ZX_CCI_STATUS) & BIT(0)))
