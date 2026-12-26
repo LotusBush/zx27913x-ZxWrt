@@ -14,7 +14,7 @@ include $(INCLUDE_DIR)/package.mk
 define Package/zte-mtwifi-support
   SECTION:=utils
   CATEGORY:=Utilities
-  DEPENDS:=@TARGET_zte +zlib
+  DEPENDS:=@(TARGET_zte||TARGET_zx279131) +zlib
   DEFAULT:=y if PACKAGE_kmod-mt7915e
   TITLE:=Read-only MT7916 WLAN caldata extractor & mt76/mtwifi staging for ZTE ONUs
 endef
