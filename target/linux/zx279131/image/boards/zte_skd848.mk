@@ -16,7 +16,7 @@ define Device/zte_skd848
   DEVICE_DTS_CONFIG := conf@00080002
   BLOCKSIZE := 128k
   PAGESIZE := 2048
-  KERNEL = kernel-bin | gzip | fit-64bit gzip $$(KDIR)/image-$$(firstword $$(DEVICE_DTS)).dtb with-initrd | skd848-kernel-slot
+  KERNEL = kernel-bin | gzip | fit-64bit gzip $$(KDIR)/image-$$(firstword $$(DEVICE_DTS)).dtb | skd848-kernel-slot
   KERNEL_INITRAMFS = kernel-bin | gzip | fit-64bit gzip $$(KDIR)/image-$$(firstword $$(DEVICE_DTS)).dtb
   KERNEL_SIZE := 31744k
   IMAGES := sysupgrade.bin
