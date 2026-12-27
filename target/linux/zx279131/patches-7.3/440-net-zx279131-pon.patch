@@ -7,7 +7,7 @@ and binds PON RX directly through zx279131_pon.h.
 ---
 --- /dev/null
 +++ b/drivers/net/ethernet/zte/zx279131-pon.c
-@@ -0,0 +1,3178 @@
+@@ -0,0 +1,3171 @@
 +/*
 + * ZTE ZX279131 standalone XPON driver for Linux 7.3
 + *
@@ -1843,13 +1843,6 @@ and binds PON RX directly through zx279131_pon.h.
 +		dev_warn(pon->dev, "bosa: write 6.0x6e failed %d\n", ret);
 +	else
 +		dev_info(pon->dev, "bosa: page6 reg0x6e written %#x (tx on)\n", val);
-+	/* Restore the GN28L95 A2 lower page (0x00), matching bobtest
-+	 * write_all_datas_to_GN28L95 tail and optical.ko DDM reads. */
-+	{
-+		u8 a2[2] = { 0x7f, 0x00 };
-+		msgs[0].addr = addr; msgs[0].flags = 0; msgs[0].len = 2; msgs[0].buf = a2;
-+		(void)zx131_bosa_i2c_xfer(adap, msgs, 1);
-+	}
 +out:
 +	i2c_put_adapter(adap);
 +	return ret;
