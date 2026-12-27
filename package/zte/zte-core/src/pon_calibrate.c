@@ -951,25 +951,21 @@ static int program_ux_ini(int fd, int bus, const char *ini_path, bool is_ux3361,
 
 /*
  * Program Semtech GN28L95 from 5 OEM ASCII files per bobtest
- * `write_all_datas_to_GN28L95 @ 0x11664..0x117f8`:
- *  Page 0x00 A2_Lower.txt (0x00..0x7a, full 123B incl. 0x6e control) ->
- *  Page 0x04 Bias_LUT.txt (0x80..0xff) ->
- *  Page 0x05 Modualtion_LUT.txt (0x80..0xff) ->
- *  Page 0x06 APD_LUT.txt (0xc0..0xff) ->
- *  Page 0x02 A2_Table_2.txt (0x80..0xff) -> 0x7f = 0x02.
+ * `write_all_datas_to_GN28L95 @ 0x113b8..0x11510`:
+ *  page 0x02 A2_Lower.txt (0x00..0x7a, 0x7b..0x7f NOT written) ->
+ *  page 0x02 A2_Table_2.txt (0x80..0xff) ->
+ *  page 0x04 Bias_LUT.txt (0x80..0xff) ->
+ *  page 0x05 Modualtion_LUT.txt (0x80..0xff) ->
+ *  page 0x06 APD_LUT.txt (0xc0..0xff) ->
+ *  table_select_GN28L95(0x02) to park at A2 page.
+ * Note: GN28L95 does NOT use the 0x7b..0x7e=0xff unlock sequence; writing
+ * those registers corrupts the A2 control/page state and leaves the BOSA
+ * DDM registers returning raw calibration coefficients instead of ADC data.
  */
 static int program_gn28l95_ascii(int fd, int bus, const char *base_dir,
 				 uint32_t *wrote_out,
 				 uint8_t apd_head[4], uint8_t a2_60[10])
 {
-	/* GN28L95 unlock registers 0x7b..0x7e are page-banked: select the
-	 * A2 page (0x02) before unlocking, otherwise the unlock writes land
-	 * on the leftover page (e.g. 0x06 from the driver BOSA TX-on) and
-	 * the subsequent table writes are ignored by the write-protect. */
-	int rc = bosa_select_page(fd, bus, 0x02U, 5000U);
-	if (!rc)
-		rc = bosa_unlock_ff(fd, bus);
-
 	static const struct {
 		uint8_t page;
 		uint8_t start_reg;
@@ -977,13 +973,14 @@ static int program_gn28l95_ascii(int fd, int bus, const char *base_dir,
 		const char *c1;
 		const char *c2;
 	} tbls[] = {
-		{ 0x00U, 0x00U, 0x7aU, "A2_Lower.txt",       NULL },
+		{ 0x02U, 0x00U, 0x7aU, "A2_Lower.txt",       NULL },
+		{ 0x02U, 0x80U, 0xffU, "A2_Table_2.txt",     "Table_02.txt" },
 		{ 0x04U, 0x80U, 0xffU, "Bias_LUT.txt",       NULL },
 		{ 0x05U, 0x80U, 0xffU, "Modualtion_LUT.txt", "Modulation_LUT.txt" },
 		{ 0x06U, 0xc0U, 0xffU, "APD_LUT.txt",        "apd_LUT.txt" },
-		{ 0x02U, 0x80U, 0xffU, "A2_Table_2.txt",     "Table_02.txt" },
 	};
 
+	int rc = 0;
 	for (size_t i = 0; i < sizeof(tbls) / sizeof(tbls[0]) && !rc; i++) {
 		char fp[512];
 		if (!file_exists_nonempty(base_dir, tbls[i].c1, fp, sizeof(fp), NULL) &&
