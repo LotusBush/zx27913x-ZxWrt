@@ -3,13 +3,14 @@
 # the read-only "wlan" JFFS2 partition before built-in PON / kmodloader probe.
 START=05
 
-boot() {
+start() {
 	. /lib/functions.sh
 	[ "$(board_name)" = "zte,skd848" ] || return 0
 
 	mnt="/tmp/zx279131-pon-calib"
 	mkdir -p "$mnt" || return 0
-	mount -t jffs2 -o ro mtd:wlan "$mnt" 2>/dev/null || {
+	mount -t jffs2 -o ro mtd:wlan "$mnt" 2>/tmp/skd848-caldata-mount.log || {
+		logger -t skd848-caldata "mount mtd:wlan failed: $(head -n2 /tmp/skd848-caldata-mount.log)"
 		rmdir "$mnt" 2>/dev/null
 		return 0
 	}
@@ -31,9 +32,15 @@ boot() {
 	# program_gn28l95_ascii sequence). Must run before the built-in PON
 	# driver asserts tx-power and writes BOSA page6 reg 0x6e.
 	if [ -x /usr/sbin/zx279131-pon-calibrate ] && [ -d "$mnt/GN28L95_datas" ]; then
-		/usr/sbin/zx279131-pon-calibrate "$mnt/GN28L95_datas" 0
+		modprobe i2c-dev 2>/dev/null
+		[ -e /dev/i2c-0 ] || mknod /dev/i2c-0 c 89 0 2>/dev/null
+		if /usr/sbin/zx279131-pon-calibrate "$mnt/GN28L95_datas" 0 2>&1 | logger -t skd848-caldata; then
+			touch /tmp/.zx279131-pon-calib-ok
+		fi
 	fi
 
 	umount "$mnt" 2>/dev/null
 	rmdir "$mnt" 2>/dev/null
 }
+
+boot() { start "$@"; }

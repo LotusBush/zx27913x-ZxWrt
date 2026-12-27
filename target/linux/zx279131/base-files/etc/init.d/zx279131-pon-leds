@@ -28,10 +28,11 @@ led_apply() {
 find_led() {
 	local role="$1" p
 	for p in /sys/class/leds/*; do
-		[ -d "$p" ] || continue
-		case "$(tr -d '\0' < "$p/uevent" 2>/dev/null)" in
-			*OF_FULLNAME=*/led-"$role") echo "$p"; return 0 ;;
-		esac
+		[ -r "$p/uevent" ] || continue
+		if tr -d '\000' < "$p/uevent" 2>/dev/null | grep -q "OF_FULLNAME=.*/led-$role"; then
+			echo "$p"
+			return 0
+		fi
 	done
 	return 1
 }
