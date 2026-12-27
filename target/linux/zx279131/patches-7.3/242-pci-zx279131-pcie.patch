@@ -24,7 +24,7 @@
  # The following drivers are for devices that use the generic ACPI
 --- /dev/null
 +++ b/drivers/pci/controller/dwc/pcie-zx279131.c
-@@ -0,0 +1,252 @@
+@@ -0,0 +1,261 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * PCIe host controller driver for ZTE ZX279131 SoC
