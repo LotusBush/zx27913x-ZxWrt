@@ -21,7 +21,7 @@
 	aliases {
 		serial0 = &uart0;
 		led-boot = &led_power;
-		led-failsafe = &led_fault;
+		led-failsafe = &led_los;
 		led-running = &led_power;
 		led-upgrade = &led_power;
 	};
@@ -94,25 +94,27 @@
 			default-state = "on";
 		};
 
+		/* ZWRT native led-{pon,los,net} discovery (same as SK-D849N):
+		 * driven by userspace PON LED sync from pon0 status. */
 		led_pon: led-pon {
-			color = <LED_COLOR_ID_GREEN>;
 			function = "pon";
-			gpios = <&gpio4 5 GPIO_ACTIVE_LOW>;
-			linux,default-trigger = "pon0-registration";
-		};
-
-		led_fault: led-fault {
-			color = <LED_COLOR_ID_RED>;
-			function = LED_FUNCTION_FAULT;
-			gpios = <&gpio1 1 GPIO_ACTIVE_LOW>;
-			linux,default-trigger = "pon0-los";
-		};
-
-		led_wan: led-wan {
 			color = <LED_COLOR_ID_GREEN>;
-			function = LED_FUNCTION_WAN;
+			gpios = <&gpio4 5 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+
+		led_los: led-los {
+			function = "los";
+			color = <LED_COLOR_ID_RED>;
+			gpios = <&gpio1 1 GPIO_ACTIVE_LOW>;
+			default-state = "off";
+		};
+
+		led_net: led-net {
+			function = "net";
+			color = <LED_COLOR_ID_GREEN>;
 			gpios = <&gpio1 7 GPIO_ACTIVE_LOW>;
-			linux,default-trigger = "pon0-online";
+			default-state = "off";
 		};
 
 		led_wlan: led-wlan {

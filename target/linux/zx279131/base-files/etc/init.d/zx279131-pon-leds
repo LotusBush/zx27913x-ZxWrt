@@ -1,0 +1,79 @@
+#!/bin/sh /etc/rc.common
+# SPDX-License-Identifier: GPL-2.0-only
+# ZWRT-native userspace PON/WLAN LED sync for ZX279131 (same semantics as
+# package/zte/zte-pon-tools/src/main.c pon_leds_apply(): 0=off, 1=250ms
+# blink, 2=on), driven by /sys/kernel/debug/zx279131-pon/status because
+# ZX279131's standalone PON driver has no /dev/zte-pon / zte-pond.
+START=50
+
+STATUS=/sys/kernel/debug/zx279131-pon/status
+
+led_apply() {
+	local dir="$1" mode="$2" cur
+	[ -d "$dir" ] || return 0
+	name="${dir##*/}"
+	cur="$(cat "/tmp/pon-led-mode-$name" 2>/dev/null)"
+	[ "$cur" = "$mode" ] && return 0
+	if [ "$mode" = "1" ]; then
+		echo timer > "$dir/trigger" 2>/dev/null
+		echo 250 > "$dir/delay_on" 2>/dev/null
+		echo 250 > "$dir/delay_off" 2>/dev/null
+	else
+		echo none > "$dir/trigger" 2>/dev/null
+		echo "$([ "$mode" = "2" ] && echo 1 || echo 0)" > "$dir/brightness" 2>/dev/null
+	fi
+	echo "$mode" > "/tmp/pon-led-mode-$name" 2>/dev/null
+}
+
+find_led() {
+	local role="$1" p
+	for p in /sys/class/leds/*; do
+		[ -d "$p" ] || continue
+		case "$(tr -d '\0' < "$p/uevent" 2>/dev/null)" in
+			*OF_FULLNAME=*/led-"$role") echo "$p"; return 0 ;;
+		esac
+	done
+	return 1
+}
+
+start() {
+	local led_pon led_los led_net state rx_los synced pon_mode los_mode net_mode
+
+	[ -r "$STATUS" ] || return 0
+	[ -d /sys/kernel/debug ] && ! grep -q ' /sys/kernel/debug ' /proc/mounts && \
+		mount -t debugfs none /sys/kernel/debug 2>/dev/null
+
+	led_pon="$(find_led pon)"
+	led_los="$(find_led los)"
+	led_net="$(find_led net)"
+	[ -n "$led_pon$led_los$led_net" ] || return 0
+
+	while [ -r "$STATUS" ]; do
+		state="$(sed -n 's/^state[[:space:]]*:[[:space:]]*\(O[0-9][0-9]*\).*/\1/p' "$STATUS" | head -n1)"
+		rx_los="$(sed -n 's/^rx_los[[:space:]]*:[[:space:]]*\([01]\).*/\1/p' "$STATUS" | head -n1)"
+		synced="$(sed -n 's/^xgtc_synced[[:space:]]*:[[:space:]]*\([01]\).*/\1/p' "$STATUS" | head -n1)"
+
+		case "$state" in
+		O5)
+			pon_mode=2; los_mode=0
+			;;
+		*)
+			if [ "$rx_los" = "1" ] || [ "$synced" != "1" ]; then
+				pon_mode=0; los_mode=1
+			else
+				pon_mode=1; los_mode=0
+			fi
+			;;
+		esac
+		net_mode=0
+		if [ "$state" = "O5" ] && [ -d /sys/class/net/pon0/operstate ] && \
+		   [ "$(cat /sys/class/net/pon0/operstate)" = "up" ]; then
+			net_mode=2
+		fi
+
+		led_apply "$led_pon" "$pon_mode"
+		led_apply "$led_los" "$los_mode"
+		led_apply "$led_net" "$net_mode"
+		sleep 1
+	done
+}
