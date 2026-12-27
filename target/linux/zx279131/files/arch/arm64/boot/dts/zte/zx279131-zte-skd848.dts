@@ -196,10 +196,6 @@ pon_i2c: i2c-pon {
 };
 };
 
-&pinctrl {
-	zte,pad-cfg = <0x58 0x228420a2>;
-};
-
 &uart0 {
 	status = "okay";
 };
