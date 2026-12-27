@@ -962,7 +962,13 @@ static int program_gn28l95_ascii(int fd, int bus, const char *base_dir,
 				 uint32_t *wrote_out,
 				 uint8_t apd_head[4], uint8_t a2_60[10])
 {
-	int rc = bosa_unlock_ff(fd, bus);
+	/* GN28L95 unlock registers 0x7b..0x7e are page-banked: select the
+	 * A2 page (0x02) before unlocking, otherwise the unlock writes land
+	 * on the leftover page (e.g. 0x06 from the driver BOSA TX-on) and
+	 * the subsequent table writes are ignored by the write-protect. */
+	int rc = bosa_select_page(fd, bus, 0x02U, 5000U);
+	if (!rc)
+		rc = bosa_unlock_ff(fd, bus);
 
 	static const struct {
 		uint8_t page;
