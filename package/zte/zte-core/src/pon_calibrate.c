@@ -973,7 +973,7 @@ static int program_gn28l95_ascii(int fd, int bus, const char *base_dir,
 		const char *c1;
 		const char *c2;
 	} tbls[] = {
-		{ 0x02U, 0x00U, 0x7aU, "A2_Lower.txt",       NULL },
+		{ 0x00U, 0x00U, 0x7aU, "A2_Lower.txt",       NULL },
 		{ 0x02U, 0x80U, 0xffU, "A2_Table_2.txt",     "Table_02.txt" },
 		{ 0x04U, 0x80U, 0xffU, "Bias_LUT.txt",       NULL },
 		{ 0x05U, 0x80U, 0xffU, "Modualtion_LUT.txt", "Modulation_LUT.txt" },
