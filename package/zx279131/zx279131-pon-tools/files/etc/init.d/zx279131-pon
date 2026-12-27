@@ -150,8 +150,25 @@ start() {
 		modprobe i2c-dev 2>/dev/null
 		[ -e "/dev/i2c-${i2c_bus}" ] || mknod "/dev/i2c-${i2c_bus}" c 89 "$i2c_bus" 2>/dev/null
 
-		if [ "$auto_calibrate" = "1" ] && [ -x /usr/sbin/zte-pon-calibrate ]; then
-			/usr/sbin/zte-pon-calibrate 2>&1 | logger -t zte-pon-calibrate
+		rm -f "$CALIB_FLAG"
+		if [ "$auto_calibrate" = "1" ]; then
+			if [ -x /usr/sbin/zte-pon-calibrate ]; then
+				/usr/sbin/zte-pon-calibrate 2>&1 | logger -t zte-pon-calibrate
+				case "$calib_settle" in
+					''|*[!0-9]*) calib_settle=5 ;;
+				esac
+				[ "$calib_settle" -gt 0 ] && sleep "$calib_settle"
+			elif [ -x /usr/sbin/gn28l95-cal ] && [ -d /etc/pon-calib ]; then
+				if /usr/sbin/gn28l95-cal loadbq /etc/pon-calib >/dev/null 2>&1; then
+					touch "$CALIB_FLAG"
+					case "$calib_settle" in
+						''|*[!0-9]*) calib_settle=5 ;;
+					esac
+					[ "$calib_settle" -gt 0 ] && sleep "$calib_settle"
+				else
+					logger -t zx279131-pon "gn28l95-cal loadbq failed"
+				fi
+			fi
 		fi
 
 		ko="/lib/modules/$(uname -r)/zx279131-pon.ko"
