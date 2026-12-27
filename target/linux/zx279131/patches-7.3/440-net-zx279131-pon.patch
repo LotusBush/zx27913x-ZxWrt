@@ -7,7 +7,7 @@ and binds PON RX directly through zx279131_pon.h.
 ---
 --- /dev/null
 +++ b/drivers/net/ethernet/zte/zx279131-pon.c
-@@ -0,0 +1,3155 @@
+@@ -0,0 +1,3171 @@
 +/*
 + * ZTE ZX279131 standalone XPON driver for Linux 7.3
 + *
@@ -1365,8 +1365,17 @@ and binds PON RX directly through zx279131_pon.h.
 +	u32 v, rx_raw, rx_ready, los_raw, los;
 +	bool trace = pon->poll_count && pon->poll_count <= 6;
 +
-+	/* vendor zx_xpon_hw_xgtc_synced(): bit4 is sync-lost, read-only */
++	/* bit4 is a sticky sync-lost flag: same handling as the ZWRT native
++	 * npu-pon driver (zx279133_pon_ds_synced): write 1 to clear it before
++	 * re-reading, otherwise once set it never clears and the PLOAM state
++	 * machine stays stuck in O1 forever.
++	 */
 +	v = zx131_rd(pon, XMAC_DS_SYNC);
++	if (v & BIT(4)) {
++		zx131_wr(pon, XMAC_DS_SYNC, BIT(4));
++		udelay(2);
++		v = zx131_rd(pon, XMAC_DS_SYNC);
++	}
 +	if (trace)
 +		dev_info(pon->dev, "poll#%u: ds_sync=%#x\n", pon->poll_count, v);
 +	rx_raw = readl(pon->serdes + SERDES_RX_STAT);
@@ -1384,7 +1393,14 @@ and binds PON RX directly through zx279131_pon.h.
 +	 * the 0x44014 bit5 LOS status is tracked separately and must not block O1.
 +	 */
 +	(void)los;
-+	return !(v & BIT(4)) && rx_ready;
++	if (!rx_ready)
++		return false;
++	if (!(v & BIT(4)))
++		return true;
++	/* sync-lost still set after clear: accept when the PLOAM RX fifo has
++	 * data, matching the native npu-pon fallback.
++	 */
++	return zx131_rd(pon, XMAC_PLOAM_RX_STAT) & BIT(0);
 +}
 +
 +/* -------------------------------------------------------------------------
