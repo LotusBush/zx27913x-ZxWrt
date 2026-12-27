@@ -191,6 +191,7 @@
 };
 
 &i2c0 {
+	zte,poll-mode;
 	status = "okay";
 };
 
