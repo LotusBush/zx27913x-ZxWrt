@@ -20,7 +20,6 @@
 
 	aliases {
 		serial0 = &uart0;
-		i2c0 = &pon_i2c;
 		led-boot = &led_power;
 		led-failsafe = &led_los;
 		led-running = &led_power;
@@ -191,23 +190,9 @@
 	status = "okay";
 };
 
-/*
- * Optical management I2C bus, same as Skyworth SK-D847N / ZWRT ZX279133
- * XG-PON ONUs (OEM p0-6 SCL / p0-7 SDA = gpio0.7 / gpio0.8).  Use the
- * bit-banged i2c-gpio bus with 5us delay for GN28L95 BOSA instead of the
- * hardware I2C controller on the same pads.
- */
-pon_i2c: i2c-pon {
-	compatible = "i2c-gpio";
-	#address-cells = <1>;
-	#size-cells = <0>;
-	scl-gpios = <&gpio0 7 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
-	sda-gpios = <&gpio0 8 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
-	i2c-gpio,delay-us = <5>;
-};
-
 &i2c0 {
-	status = "disabled";
+	zte,poll-mode;
+	status = "okay";
 };
 
 &eth {
@@ -246,7 +231,7 @@ pon_i2c: i2c-pon {
 
 &pon {
 	tx-power-gpios = <&gpio3 0 GPIO_ACTIVE_LOW>;
-	bosa-i2c-bus = <&pon_i2c>;
+	bosa-i2c-bus = <&i2c0>;
 	bosa-i2c-addr = <0x51>;
 	status = "okay";
 };
