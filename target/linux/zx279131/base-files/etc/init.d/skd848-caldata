@@ -1,21 +1,23 @@
 #!/bin/sh /etc/rc.common
-# SKD848: stage MT7915 EEPROM + apply GN28L95 BOSA optical calibration from
-# the read-only "wlan" JFFS2 partition before built-in PON / kmodloader probe.
+# SKD848: stage MT7915 EEPROM from retained "wlan" JFFS2 before mt7915e
+# kmodloader probe. BOSA optical calibration is handled by ZWRT native
+# /usr/sbin/zte-pon-calibrate via /etc/init.d/zx279131-pon.
 START=05
 
 start() {
 	. /lib/functions.sh
 	[ "$(board_name)" = "zte,skd848" ] || return 0
 
-	mnt="/tmp/zx279131-pon-calib"
+	[ -e /lib/firmware/mediatek/mt7915_eeprom_dbdc.bin ] && return 0
+	[ -e /lib/firmware/mediatek/mt7915_eeprom.bin ] && return 0
+
+	mnt="/tmp/skd848-caldata.$$"
 	mkdir -p "$mnt" || return 0
-	mount -t jffs2 -o ro mtd:wlan "$mnt" 2>/tmp/skd848-caldata-mount.log || {
-		logger -t skd848-caldata "mount mtd:wlan failed: $(head -n2 /tmp/skd848-caldata-mount.log)"
+	mount -t jffs2 -o ro mtd:wlan "$mnt" 2>/dev/null || {
 		rmdir "$mnt" 2>/dev/null
 		return 0
 	}
 
-	# WiFi EEPROM for mt7915e (PCIe probe happens at kmodloader START=10)
 	src=""
 	for cand in "$mnt/MT7915_EEPROM.bin" "$mnt/caldata/MT7915_EEPROM.bin" "$mnt/caldata"; do
 		[ -s "$cand" ] && { src="$cand"; break; }
@@ -26,17 +28,6 @@ start() {
 		cp -f "$src" /lib/firmware/mediatek/mt7915_eeprom_dbdc.bin
 		chmod 0644 /lib/firmware/mediatek/mt7915_eeprom.bin \
 			/lib/firmware/mediatek/mt7915_eeprom_dbdc.bin
-	fi
-
-	# GN28L95 BOSA optical calibration from OEM ASCII tables (ZWRT native
-	# program_gn28l95_ascii sequence). Must run before the built-in PON
-	# driver asserts tx-power and writes BOSA page6 reg 0x6e.
-	if [ -x /usr/sbin/zx279131-pon-calibrate ] && [ -d "$mnt/GN28L95_datas" ]; then
-		modprobe i2c-dev 2>/dev/null
-		[ -e /dev/i2c-0 ] || mknod /dev/i2c-0 c 89 0 2>/dev/null
-		if /usr/sbin/zx279131-pon-calibrate "$mnt/GN28L95_datas" 0 2>&1 | logger -t skd848-caldata; then
-			touch /tmp/.zx279131-pon-calib-ok
-		fi
 	fi
 
 	umount "$mnt" 2>/dev/null

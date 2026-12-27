@@ -150,34 +150,8 @@ start() {
 		modprobe i2c-dev 2>/dev/null
 		[ -e "/dev/i2c-${i2c_bus}" ] || mknod "/dev/i2c-${i2c_bus}" c 89 "$i2c_bus" 2>/dev/null
 
-		if [ "$auto_calibrate" = "1" ] && [ ! -f "$CALIB_FLAG" ]; then
-			if [ -x /usr/sbin/zx279131-pon-calibrate ]; then
-				mnt="/tmp/zx279131-pon-calib-mgr"
-				mkdir -p "$mnt"
-				if mount -t jffs2 -o ro mtd:wlan "$mnt" 2>/dev/null && 				   [ -d "$mnt/GN28L95_datas" ]; then
-					modprobe i2c-dev 2>/dev/null
-					[ -e /dev/i2c-0 ] || mknod /dev/i2c-0 c 89 0 2>/dev/null
-					if /usr/sbin/zx279131-pon-calibrate "$mnt/GN28L95_datas" 0; then
-						touch "$CALIB_FLAG"
-					else
-						logger -t zx279131-pon "zx279131-pon-calibrate failed"
-					fi
-				else
-					logger -t zx279131-pon "wlan JFFS2 calibration partition unavailable"
-				fi
-				umount "$mnt" 2>/dev/null
-				rmdir "$mnt" 2>/dev/null
-			elif [ -x /usr/sbin/gn28l95-cal ] && [ -d /etc/pon-calib ]; then
-				if /usr/sbin/gn28l95-cal loadbq /etc/pon-calib >/dev/null 2>&1; then
-					touch "$CALIB_FLAG"
-				else
-					logger -t zx279131-pon "gn28l95-cal loadbq failed"
-				fi
-			fi
-			case "$calib_settle" in
-				''|*[!0-9]*) calib_settle=5 ;;
-			esac
-			[ "$calib_settle" -gt 0 ] && sleep "$calib_settle"
+		if [ "$auto_calibrate" = "1" ] && [ -x /usr/sbin/zte-pon-calibrate ]; then
+			/usr/sbin/zte-pon-calibrate 2>&1 | logger -t zte-pon-calibrate
 		fi
 
 		ko="/lib/modules/$(uname -r)/zx279131-pon.ko"

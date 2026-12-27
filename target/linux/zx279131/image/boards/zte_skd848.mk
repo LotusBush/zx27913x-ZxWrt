@@ -22,7 +22,7 @@ define Device/zte_skd848
   IMAGES := sysupgrade.bin
   IMAGE/sysupgrade.bin := sysupgrade-tar | append-metadata
   DEVICE_PACKAGES += kmod-mt7915e kmod-mt7915-firmware wpad-openssl zte-mtwifi-support \
-                     zx279131-pon-calibrate \
+                     zte-pon-calibrate \
                      luci-theme-carbon iw ethtool i2c-tools usbutils pciutils htop
 endef
 TARGET_DEVICES += zte_skd848

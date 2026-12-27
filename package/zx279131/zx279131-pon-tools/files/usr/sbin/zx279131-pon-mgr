@@ -214,12 +214,13 @@ status_json() {
 	fac_mac=$(read_one /sys/class/net/br-lan/address "")
 	[ -n "$fac_mac" ] || fac_mac=$(read_one /sys/class/net/eth0/address "")
 
-	if [ -d /etc/pon-calib ]; then
-		opt_calib_status="partition_present"
-	fi
-	if [ -f "$CALIB_FLAG" ]; then
-		calib_ok=1
-		opt_calib_status="applied"
+	# ZWRT native /usr/sbin/zte-pon-calibrate writes /var/run/zte-pon-calib.state
+	if [ -r /var/run/zte-pon-calib.state ]; then
+		opt_calib_status="$(sed -n 's/^calib_status=//p' /var/run/zte-pon-calib.state | head -n1)"
+		[ -n "$opt_calib_status" ] || opt_calib_status="unknown"
+		case "$opt_calib_status" in
+			applied|already_calibrated) calib_ok=1 ;;
+		esac
 	fi
 
 	json_init
@@ -331,7 +332,7 @@ status_json() {
 	json_add_object "optical"
 	json_add_string "chip" "GN28L95"
 	json_add_string "i2c_bus" "0"
-	json_add_string "calib_partition" "/etc/pon-calib"
+	json_add_string "calib_partition" "$(sed -n 's/^calib_part=//p' /var/run/zte-pon-calib.state 2>/dev/null | head -n1)"
 	json_add_string "calib_status" "$opt_calib_status"
 	jbool "calib_busy" 0
 	json_add_string "a2_status" "$ddm_status"
