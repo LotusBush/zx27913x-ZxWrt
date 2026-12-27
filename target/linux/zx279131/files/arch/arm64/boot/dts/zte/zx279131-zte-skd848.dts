@@ -180,17 +180,6 @@
 			debounce-interval = <60>;
 		};
 	};
-};
-
-&uart0 {
-	status = "okay";
-};
-
-&watchdog0 {
-	timeout-sec = <60>;
-	status = "okay";
-};
-
 /*
  * Optical management I2C bus, same as Skyworth SK-D847N / ZWRT ZX279133
  * XG-PON ONUs (OEM p0-6 SCL / p0-7 SDA = gpio0.7 / gpio0.8).  Use the
@@ -204,6 +193,16 @@ pon_i2c: i2c-pon {
 	scl-gpios = <&gpio0 7 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
 	sda-gpios = <&gpio0 8 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
 	i2c-gpio,delay-us = <5>;
+};
+};
+
+&uart0 {
+	status = "okay";
+};
+
+&watchdog0 {
+	timeout-sec = <60>;
+	status = "okay";
 };
 
 &i2c0 {
