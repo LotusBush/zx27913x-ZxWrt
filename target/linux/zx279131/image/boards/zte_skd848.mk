@@ -21,7 +21,7 @@ define Device/zte_skd848
   KERNEL_SIZE := 31744k
   IMAGES := sysupgrade.bin
   IMAGE/sysupgrade.bin := sysupgrade-tar | append-metadata
-  DEVICE_PACKAGES += kmod-i2c-gpio kmod-mt7915e kmod-mt7915-firmware wpad-openssl zte-mtwifi-support \
+  DEVICE_PACKAGES += kmod-mt7915e kmod-mt7915-firmware wpad-openssl zte-mtwifi-support \
                      zte-pon-calibrate \
                      luci-theme-carbon iw ethtool i2c-tools usbutils pciutils htop
 endef
