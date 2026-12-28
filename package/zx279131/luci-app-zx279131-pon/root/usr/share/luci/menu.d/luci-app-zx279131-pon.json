@@ -1,7 +1,7 @@
 {
 	"admin/network/zx279131-pon": {
-		"title": "PON Access",
-		"order": 36,
+		"title": "PON",
+		"order": 85,
 		"action": {
 			"type": "firstchild"
 		},
