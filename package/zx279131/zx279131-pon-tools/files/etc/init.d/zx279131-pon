@@ -130,6 +130,12 @@ load_omci() {
 start() {
 	local enabled sn regid autopoll bosa auto_calibrate calib_settle i2c_bus ko
 
+	# Auto-sync empty/placeholder ONU identity fields (SN / vendor / model /
+	# hw_ver) from the OEM "parameter tags" MTD (TAGH0201 paramtag) before the
+	# driver is started.  Idempotent: never overwrites user-set values.
+	[ -x /usr/sbin/zx279131-pon-mgr ] && \
+		/usr/sbin/zx279131-pon-mgr sync-factory >/dev/null 2>&1 || true
+
 	config_load pon
 	config_get_bool enabled main enabled 1
 	[ "$enabled" = "1" ] || return 0

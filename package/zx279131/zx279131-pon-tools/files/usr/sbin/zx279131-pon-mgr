@@ -214,6 +214,10 @@ status_json() {
 	fac_mac=$(read_one /sys/class/net/br-lan/address "")
 	[ -n "$fac_mac" ] || fac_mac=$(read_one /sys/class/net/eth0/address "")
 
+	# OEM factory identity from parameter tags (TAGH0201 paramtag)
+	factory_load >/dev/null 2>&1 || true
+	[ -n "$FAC_MAC" ] && fac_mac="$FAC_MAC"
+
 	# ZWRT native /usr/sbin/zte-pon-calibrate writes /var/run/zte-pon-calib.state
 	if [ -r /var/run/zte-pon-calib.state ]; then
 		opt_calib_status="$(sed -n 's/^calib_status=//p' /var/run/zte-pon-calib.state | head -n1)"
@@ -301,14 +305,18 @@ status_json() {
 	json_close_object
 
 	json_add_object "factory"
-	json_add_string "model" "ZTE ZX279131"
-	json_add_string "sn" ""
-	json_add_string "hw_ver" ""
-	json_add_string "vendor_id" "$fac_vendor"
-	json_add_string "vssn" ""
-	json_add_string "mac" "$fac_mac"
+	json_add_string "model" "${FAC_MODEL:-ZTE ZX279131}"
+	json_add_string "sn" "$FAC_SN"
+	json_add_string "hw_ver" "$FAC_HWVER"
+	json_add_string "vendor_id" "${FAC_VENDOR:-$fac_vendor}"
+	json_add_string "vssn" "$FAC_VSSN"
+	json_add_string "mac" "${FAC_MAC:-$fac_mac}"
 	json_add_string "param_partition" "parameter tags"
-	jbool "has_loid_password" 0
+	if [ -n "$FAC_LOIDPASS" ]; then
+		jbool "has_loid_password" 1
+	else
+		jbool "has_loid_password" 0
+	fi
 	json_close_object
 
 	json_add_object "pond"
@@ -736,7 +744,103 @@ collect_debug_cmd() {
 }
 
 find_mtd_num() {
-	awk -v pat="$1" 'tolower($0) ~ pat { if (match($0, /^mtd[0-9]+/)) { print substr($0, 4, RLENGTH - 4); exit } }' /proc/mtd 2>/dev/null
+	awk -v pat="$1" 'tolower($0) ~ pat { if (match($0, /^mtd[0-9]+/)) { print substr($0, 4, RLENGTH - 3); exit } }' /proc/mtd 2>/dev/null
+}
+
+# ---------------------------------------------------------------------------
+# OEM factory identity from "parameter tags" MTD (TAGH0201 JFFS2 paramtag).
+# Matches the ZWRT zte_parse_paramtag_buf() tag schema (see zte-pon-tools
+# uci_cfg.c): 256=MAC, 512=SN, 515/32775=hw ver, 516/32774=model(alt),
+# 2176=vendor_id, 2177=vssn, 2179=regid, 2183=model, 2178/2180/2181/2182
+# = Skyworth GPON password / LOID / LOID password / EPON SN.
+# ---------------------------------------------------------------------------
+FAC_MODEL=""; FAC_SN=""; FAC_HWVER=""; FAC_VENDOR=""; FAC_VSSN=""
+FAC_MAC=""; FAC_REGID=""; FAC_LOID=""; FAC_LOIDPASS=""; FAC_GPONPWD=""
+
+factory_parse_hex() {
+	awk -v s="$1" '
+	function hb(c) { return index("0123456789abcdef", tolower(c)) - 1 }
+	function b2(off) { return hb(substr(s, off, 1)) * 16 + hb(substr(s, off + 1, 1)) }
+	function hu16(off) { return b2(off) + b2(off + 2) * 256 }
+	function hstr(off, n,   i, code, out) {
+		out = ""
+		for (i = 0; i < n; i++) {
+			code = b2(off + i * 2)
+			if (code == 0) break
+			if (code < 32 || code > 126) code = 46
+			out = out sprintf("%c", code)
+		}
+		return out
+	}
+	BEGIN {
+		n = length(s)
+		if (n < 42) exit 1
+		m = index(tolower(s), "5441474830323031")
+		if (!m) exit 1
+		pos = m + 40
+		while (pos + 12 <= n + 1) {
+			tag = hu16(pos)
+			alen = hu16(pos + 8)
+			if (alen < 0 || alen > 512) break
+			if (pos + 12 + alen * 2 > n + 1) break
+			printf "%d\t%s\t%s\n", tag, hstr(pos + 12, alen), substr(s, pos + 12, alen * 2)
+			step = int((6 + alen + 3) / 4) * 4
+			if (step <= 0) break
+			pos += step * 2
+		}
+	}'
+}
+
+factory_load() {
+	local num mnt hex tags
+	FAC_MODEL=""; FAC_SN=""; FAC_HWVER=""; FAC_VENDOR=""; FAC_VSSN=""
+	FAC_MAC=""; FAC_REGID=""; FAC_LOID=""; FAC_LOIDPASS=""; FAC_GPONPWD=""
+
+	num=$(find_mtd_num "parameter tags")
+	[ -n "$num" ] || return 1
+	mnt="/tmp/zx279131-ptag.$$"
+	mkdir -p "$mnt" 2>/dev/null || return 1
+	if ! mount -t jffs2 -o ro "/dev/mtdblock$num" "$mnt" 2>/dev/null; then
+		rmdir "$mnt" 2>/dev/null
+		return 1
+	fi
+	hex=""
+	[ -s "$mnt/paramtag" ] && hex=$(hexdump -v -e '1/1 "%02x"' "$mnt/paramtag" 2>/dev/null | tr -d '\n')
+	umount "$mnt" 2>/dev/null
+	rmdir "$mnt" 2>/dev/null
+	[ -n "$hex" ] || return 1
+
+	tags=$(factory_parse_hex "$hex") || return 1
+	[ -n "$tags" ] || return 1
+
+	FAC_MAC=$(printf '%s\n' "$tags" | awk -F'\t' '$1==256{print $3; exit}' | sed 's/\(..\)\(..\)\(..\)\(..\)\(..\)\(..\)/\1:\2:\3:\4:\5:\6/')
+	FAC_SN=$(printf '%s\n' "$tags" | awk -F'\t' '$1==512{print $2; exit}')
+	FAC_HWVER=$(printf '%s\n' "$tags" | awk -F'\t' '($1==515||$1==32775){print $2; exit}')
+	FAC_VENDOR=$(printf '%s\n' "$tags" | awk -F'\t' '$1==2176{print $2; exit}')
+	FAC_VSSN=$(printf '%s\n' "$tags" | awk -F'\t' '$1==2177{print $2; exit}')
+	FAC_REGID=$(printf '%s\n' "$tags" | awk -F'\t' '$1==2179{print $2; exit}')
+	FAC_LOID=$(printf '%s\n' "$tags" | awk -F'\t' '$1==2180{print $2; exit}')
+	FAC_LOIDPASS=$(printf '%s\n' "$tags" | awk -F'\t' '$1==2181{print $2; exit}')
+	FAC_GPONPWD=$(printf '%s\n' "$tags" | awk -F'\t' '$1==2178{print $2; exit}')
+	FAC_MODEL=$(printf '%s\n' "$tags" | awk -F'\t' '$1==2183{print $2; exit}')
+	[ -n "$FAC_MODEL" ] || FAC_MODEL=$(printf '%s\n' "$tags" | awk -F'\t' '($1==516||$1==32774){print $2; exit}')
+
+	# Skyworth PON identity reconciliation (same rule as zte uci_cfg.c):
+	# SN (tag 512) is 4-char vendor + 8-char VSSN when valid 12-char ASCII+hex.
+	case "$FAC_SN" in
+		????????????)
+			if [ -z "$FAC_VENDOR" ]; then
+				FAC_VENDOR=$(printf '%s' "$FAC_SN" | cut -c1-4)
+			fi
+			;;
+	esac
+	if [ -n "$FAC_SN" ] && [ -z "$FAC_VENDOR" ]; then
+		FAC_VENDOR=$(printf '%s' "$FAC_SN" | cut -c1-4)
+	fi
+	[ -n "$FAC_GPONPWD" ] && [ -z "$FAC_LOIDPASS" ] && FAC_LOIDPASS="$FAC_GPONPWD"
+
+	[ -n "$FAC_SN" ] || [ -n "$FAC_MAC" ] || return 1
+	return 0
 }
 
 dump_mtd_cmd() {
@@ -789,7 +893,50 @@ backup_calib_cmd() {
 }
 
 sync_factory_cmd() {
-	die "ZX279131 暂不支持自动解析出厂 MTD 中的 SN，请在参数页手动填写"
+	local changed=0 cur_sn eqid
+	factory_load || die "未找到原厂 parameter tags 分区或其中无有效出厂数据"
+	[ -n "$FAC_SN" ] || [ -n "$FAC_MAC" ] || die "原厂 parameter tags 中未找到 SN/MAC"
+
+	[ -f /etc/config/pon ] || touch /etc/config/pon
+	uci -q get pon.main >/dev/null 2>&1 || { uci -q set pon.main=pon; changed=1; }
+
+	# Only fill empty / default-placeholder identity fields, never overwrite
+	# values the user already configured in LuCI.
+	cur_sn="$(uci -q get pon.main.serial_number 2>/dev/null || true)"
+	case "$cur_sn" in
+		''|ZTEG00000000|000000000000)
+			if [ -n "$FAC_SN" ]; then
+				uci -q set "pon.main.serial_number=$FAC_SN"
+				changed=1
+			fi
+			;;
+	esac
+
+	if [ -z "$(uci -q get pon.main.vendor_id 2>/dev/null || true)" ] && [ -n "$FAC_VENDOR" ]; then
+		uci -q set "pon.main.vendor_id=$FAC_VENDOR"
+		changed=1
+	fi
+	if [ -z "$(uci -q get pon.main.hardware_version 2>/dev/null || true)" ] && [ -n "$FAC_HWVER" ]; then
+		uci -q set "pon.main.hardware_version=$(printf '%.14s' "$FAC_HWVER")"
+		changed=1
+	fi
+	if [ -n "$FAC_MODEL" ] && [ -z "$(uci -q get pon.main.equipment_id 2>/dev/null || true)" ]; then
+		eqid=$(printf '%s' "$FAC_MODEL" | awk '{print $NF}' | cut -c1-20)
+		[ -n "$eqid" ] && { uci -q set "pon.main.equipment_id=$eqid"; changed=1; }
+	fi
+
+	if [ "$changed" = "1" ]; then
+		uci -q commit pon
+	fi
+
+	json_init
+	json_add_boolean "ok" 1
+	json_add_boolean "changed" "$changed"
+	json_add_string "sn" "$FAC_SN"
+	json_add_string "model" "$FAC_MODEL"
+	json_add_string "vendor_id" "$FAC_VENDOR"
+	json_add_string "mac" "$FAC_MAC"
+	json_dump
 }
 
 cmd="${1:-}"
