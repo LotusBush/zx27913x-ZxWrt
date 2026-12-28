@@ -1,0 +1,16 @@
+From: ZWRT <zwrt@local>
+Subject: [PATCH] net: zx279131-eth: use napi_gro_receive for RX
+
+Use GRO in the NAPI receive path to reduce forwarding CPU cost.
+
+--- a/drivers/net/ethernet/zte/zx279131-eth.c
++++ b/drivers/net/ethernet/zte/zx279131-eth.c
+@@ -839,7 +839,7 @@
+ 						skb->protocol = eth_type_trans(skb, dev);
+ 						dev->stats.rx_packets++;
+ 						dev->stats.rx_bytes += len;
+-						netif_receive_skb(skb);
++						napi_gro_receive(&g->napi, skb);
+ 					} else {
+ 						dev->stats.rx_dropped++;
+ 					}
