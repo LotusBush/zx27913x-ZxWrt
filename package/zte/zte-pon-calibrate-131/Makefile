@@ -7,6 +7,11 @@ PKG_LICENSE:=GPL-2.0-only
 
 include $(INCLUDE_DIR)/package.mk
 
+PKG_FILE_DEPENDS := \
+	$(TOPDIR)/package/zte/zte-core/src \
+	$(TOPDIR)/package/zte/zte-pon-tools/src \
+	$(CURDIR)/src
+
 define Package/zte-pon-calibrate
   SECTION:=net
   CATEGORY:=Network
