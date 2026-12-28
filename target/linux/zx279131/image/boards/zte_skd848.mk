@@ -23,6 +23,10 @@ define Device/zte_skd848
   IMAGE/sysupgrade.bin := sysupgrade-tar | append-metadata
   DEVICE_PACKAGES += kmod-mt7915e kmod-mt7915-firmware wpad-openssl zte-mtwifi-support \
                      zte-pon-calibrate \
-                     luci-theme-carbon iw ethtool i2c-tools usbutils pciutils htop
+                     luci-theme-carbon luci-app-iptv luci-app-passwall \
+                     luci-app-zx279131-hw luci-i18n-iptv-zh-cn \
+                     luci-i18n-zx279131-hw-zh-cn luci-i18n-passwall-zh-cn \
+                     xray-core sing-box haproxy v2ray-plugin simple-obfs-client \
+                     iw ethtool i2c-tools usbutils pciutils htop
 endef
 TARGET_DEVICES += zte_skd848

@@ -2,6 +2,10 @@
 
 本目录汇总 ZWRT（ImmortalWrt 7.3 for ZTE `ZX279133` / `ZX279132`）全部受支持机型的 **TTL 串口刷机办法、分区保护红线与避坑说明**。
 
+> **ZX279131 设备文档**：SKD848 的硬件分析、分区结构、PON 校准/参数同步/LED 实现与已知问题见
+> [SKD848.md](SKD848.md)（设备分析）与 [SKD848-development-log.md](SKD848-development-log.md)（开发记录）。
+> 本目录其余 TTL 刷机文档主要面向上游 ZX279133/ZX279132 机型。
+
 > [!WARNING]
 > **刷机前必读安全红线**
 > 1. **必须使用 3.3V USB-TTL**（严禁使用 5V 电平），**仅接 `TX` / `RX` / `GND` 三线，严禁接 `VCC`**，避免烧毁 SoC UART 引脚或倒灌主板。
