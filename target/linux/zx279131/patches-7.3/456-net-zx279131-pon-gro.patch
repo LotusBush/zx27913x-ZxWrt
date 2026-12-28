@@ -1,0 +1,57 @@
+From: ZWRT <zwrt@local>
+Subject: [PATCH] net: zx279131-pon: deliver PON RX via napi_gro_receive
+
+Pass the eth NAPI into the PON RX hook and use napi_gro_receive() instead
+of per-packet netif_rx() so PON ingress shares the GRO path (parity with
+PonWrt 6.18).
+
+--- a/drivers/net/ethernet/zte/zx279131_pon.h
++++ b/drivers/net/ethernet/zte/zx279131_pon.h
+@@ -6,9 +6,11 @@
+ #include <linux/types.h>
+ 
+ struct sk_buff;
++struct napi_struct;
+ 
+ typedef void (*zx279131_pon_rx_fn)(const void *data, u32 len, int qidx,
+-				   u32 w0, u32 w1, u32 w3, void *ctx);
++				   u32 w0, u32 w1, u32 w3,
++				   struct napi_struct *napi, void *ctx);
+ typedef void (*zx279131_pon_tx_fn)(struct sk_buff *skb);
+ typedef void (*zx279131_pon_omci_rx_fn)(const void *data, u32 len,
+ 					u32 w0, u32 w1, u32 w3);
+--- a/drivers/net/ethernet/zte/zx279131-pon.c
++++ b/drivers/net/ethernet/zte/zx279131-pon.c
+@@ -2814,7 +2814,8 @@
+ }
+ 
+ static void zx131_pon_rx_cb(const void *data, u32 len, int qidx,
+-			    u32 w0, u32 w1, u32 w3, void *ctx)
++			    u32 w0, u32 w1, u32 w3,
++			    struct napi_struct *napi, void *ctx)
+ {
+ 	struct zx279131_pon *pon = ctx ? ctx : g_pon;
+ 	struct sk_buff *skb;
+@@ -2851,7 +2852,10 @@
+ 	skb->protocol = eth_type_trans(skb, pon->ndev);
+ 	pon->ndev->stats.rx_packets++;
+ 	pon->ndev->stats.rx_bytes += len;
+-	netif_rx(skb);
++	if (napi)
++		napi_gro_receive(napi, skb);
++	else
++		netif_rx(skb);
+ }
+ 
+ static const struct net_device_ops zx131_netdev_ops = {
+--- a/drivers/net/ethernet/zte/zx279131-eth.c
++++ b/drivers/net/ethernet/zte/zx279131-eth.c
+@@ -807,7 +807,7 @@
+ 				dma_sync_single_for_cpu(g->dev, phys,
+ 							ALIGN(len + 0x10, 64),
+ 							DMA_FROM_DEVICE);
+-				hook->fn(data, len, qidx, w0, w1, w3, hook->ctx);
++				hook->fn(data, len, qidx, w0, w1, w3, &g->napi, hook->ctx);
+ 			}
+ 			rcu_read_unlock();
+ 		} else if (!(w1 & 4) && !(w3 & 1) &&
