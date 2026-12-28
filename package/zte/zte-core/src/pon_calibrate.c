@@ -630,6 +630,185 @@ static int load_ascii_reg_table(const char *path, uint8_t start_reg,
 }
 
 /*
+ * GN28L95 A2_Table_2 name -> register offset table (page 0x02 base 0x80).
+ * Extracted from OEM /bin/bobtest (.rodata @ 0x261a4, 128 records of 65 bytes:
+ * byte0 = register offset, rest = field name).  The OEM parser (0x13a8c)
+ * looks the line's field name up in this table and writes the value at
+ * 0x80 + offset; the file line order is NOT the register order
+ * (e.g. SAFE_MODE_STARTUP -> 0x88, EEPROM_CTRL -> 0xc2).
+ */
+static const struct {
+	uint8_t off;
+	const char *name;
+} gn28l95_tbl2_map[128] = {
+	{ 0x00, "DIE_ID_3" },
+	{ 0x01, "DIE_ID_2" },
+	{ 0x02, "DIE_ID_1" },
+	{ 0x03, "DIE_ID_0" },
+	{ 0x04, "RESERVED_84" },
+	{ 0x05, "RESERVED_85" },
+	{ 0x06, "RESERVED_86" },
+	{ 0x07, "RESERVED_87" },
+	{ 0x08, "SAFE_MODE_STARTUP" },
+	{ 0x09, "I2C_CONTROL" },
+	{ 0x0a, "I2C_CONTROL_2" },
+	{ 0x0b, "APC_CTRL" },
+	{ 0x0c, "EYEMAX_AMP_CTRL" },
+	{ 0x0d, "EYEMAX_Q_CTRL" },
+	{ 0x0e, "TX_CTRL" },
+	{ 0x0f, "TX_CTRL_0" },
+	{ 0x10, "TX_CTRL_1" },
+	{ 0x11, "TX_TEMP_CTRL" },
+	{ 0x12, "AUTO_ER_CTRL" },
+	{ 0x13, "AUTO_ER_1" },
+	{ 0x14, "AUTO_ER_2" },
+	{ 0x15, "APCSET_DAC" },
+	{ 0x16, "BIAS_DAC_MSB" },
+	{ 0x17, "BIAS_DAC_LSB" },
+	{ 0x18, "MOD_DAC_MSB" },
+	{ 0x19, "MOD_DAC_LSB" },
+	{ 0x1a, "MD_MAX" },
+	{ 0x1b, "BIAS_MAX" },
+	{ 0x1c, "MOD_MAX" },
+	{ 0x1d, "AUTO_ER_3" },
+	{ 0x1e, "TX_SD_CTRL" },
+	{ 0x1f, "TX_FAULT_CTRL" },
+	{ 0x20, "ALM_WRN_CTRL_1" },
+	{ 0x21, "ALM_WRN_CTRL_2" },
+	{ 0x22, "ALM_WRN_CTRL_3" },
+	{ 0x23, "ROGUE_ONU_CTRL" },
+	{ 0x24, "ROGUE_ONU_TIME" },
+	{ 0x25, "TX_MON_CTRL" },
+	{ 0x26, "RESERVED_A6" },
+	{ 0x27, "RX_CTRL_0" },
+	{ 0x28, "RX_CTRL_1" },
+	{ 0x29, "RX_CTRL_2" },
+	{ 0x2a, "RX_LOS_DEBOUNCE_CTRL" },
+	{ 0x2b, "RX_LOS_CTRL" },
+	{ 0x2c, "RX_LOS_LEVEL" },
+	{ 0x2d, "APD_CTRL_1" },
+	{ 0x2e, "APD_CTRL_2" },
+	{ 0x2f, "APD_CTRL_3" },
+	{ 0x30, "APD_GAIN" },
+	{ 0x31, "APD_THRESHOLDS" },
+	{ 0x32, "APD_RAMP_CTRL" },
+	{ 0x33, "APD_DAC_MSB" },
+	{ 0x34, "APD_DAC_LSB" },
+	{ 0x35, "APD_FAULT_CTRL" },
+	{ 0x36, "SLEEP_CTRL" },
+	{ 0x37, "ADC_CTRL" },
+	{ 0x38, "RESERVED_B8" },
+	{ 0x39, "RESERVED_B9" },
+	{ 0x3a, "RESERVED_BA" },
+	{ 0x3b, "RESERVED_BB" },
+	{ 0x3c, "RESERVED_BC" },
+	{ 0x3d, "RESERVED_BD" },
+	{ 0x3e, "RESERVED_BE" },
+	{ 0x3f, "RESERVED_BF" },
+	{ 0x40, "SPARE_CTRL" },
+	{ 0x41, "RESERVED_C1" },
+	{ 0x42, "EEPROM_CTRL" },
+	{ 0x43, "MEM_ACCESS_1" },
+	{ 0x44, "MEM_ACCESS_2" },
+	{ 0x45, "MEM_ACCESS_3" },
+	{ 0x46, "MEM_ACCESS_4" },
+	{ 0x47, "STATUS_0" },
+	{ 0x48, "PW1_3" },
+	{ 0x49, "PW1_2" },
+	{ 0x4a, "PW1_1" },
+	{ 0x4b, "PW1_0" },
+	{ 0x4c, "PW2_3" },
+	{ 0x4d, "PW2_2" },
+	{ 0x4e, "PW2_1" },
+	{ 0x4f, "PW2_0" },
+	{ 0x50, "RESERVED_D0" },
+	{ 0x51, "RESERVED_D1" },
+	{ 0x52, "TEMP_LINEAR_MSB" },
+	{ 0x53, "TEMP_LINEAR_LSB" },
+	{ 0x54, "TEMP_OFFSET_MSB" },
+	{ 0x55, "TEMP_OFFSET_LSB" },
+	{ 0x56, "VCC_LINEAR_MSB" },
+	{ 0x57, "VCC_LINEAR_LSB" },
+	{ 0x58, "VCC_OFFSET_MSB" },
+	{ 0x59, "VCC_OFFSET_LSB" },
+	{ 0x5a, "TXBIAS_LINEAR_MSB" },
+	{ 0x5b, "TXBIAS_LINEAR_LSB" },
+	{ 0x5c, "TXBIAS_OFFSET_MSB" },
+	{ 0x5d, "TXBIAS_OFFSET_LSB" },
+	{ 0x5e, "TXPWR_LINEAR_MSB" },
+	{ 0x5f, "TXPWR_LINEAR_LSB" },
+	{ 0x60, "TXPWR_OFFSET_MSB" },
+	{ 0x61, "TXPWR_OFFSET_LSB" },
+	{ 0x62, "RXPWR_QUADRATIC_MSB" },
+	{ 0x63, "RXPWR_QUADRATIC_LSB" },
+	{ 0x64, "RXPWR_LINEAR_MSB" },
+	{ 0x65, "RXPWR_LINEAR_LSB" },
+	{ 0x66, "RXPWR_OFFSET_MSB" },
+	{ 0x67, "RXPWR_OFFSET_LSB" },
+	{ 0x68, "RAW_ADC_TEMP_MSB" },
+	{ 0x69, "RAW_ADC_TEMP_LSB" },
+	{ 0x6a, "RAW_ADC_IN_MSB" },
+	{ 0x6b, "RAW_ADC_IN_LSB" },
+	{ 0x6c, "RAW_ADC_TXBIAS_MSB" },
+	{ 0x6d, "RAW_ADC_TXBIAS_LSB" },
+	{ 0x6e, "RAW_ADC_TXPWR_MSB" },
+	{ 0x6f, "RAW_ADC_TXPWR_LSB" },
+	{ 0x70, "RAW_ADC_RXPWR_MSB" },
+	{ 0x71, "RAW_ADC_RXPWR_LSB" },
+	{ 0x72, "RAW_ADC_TXMOD_MSB" },
+	{ 0x73, "RAW_ADC_TXMOD_LSB" },
+	{ 0x74, "RAW_ADC_VCCTX_MSB" },
+	{ 0x75, "RAW_ADC_VCCTX_LSB" },
+	{ 0x76, "RAW_ADC_VCCRX_MSB" },
+	{ 0x77, "RAW_ADC_VCCRX_LSB" },
+	{ 0x78, "RESERVED_F8" },
+	{ 0x79, "RESERVED_F9" },
+	{ 0x7a, "LOT_INFO_3" },
+	{ 0x7b, "LOT_INFO_2" },
+	{ 0x7c, "RESERVED_FC" },
+	{ 0x7d, "RESERVED_FD" },
+	{ 0x7e, "LOT_INFO_1" },
+	{ 0x7f, "LOT_INFO_0" },
+};
+
+static int load_gn28l95_tbl2_named(const char *path, uint8_t vals[256],
+				   bool present[256])
+{
+	FILE *fp = fopen(path, "r");
+	char line[256];
+
+	memset(vals, 0, 256);
+	memset(present, 0, 256 * sizeof(bool));
+	if (!fp)
+		return -errno;
+
+	while (fgets(line, sizeof(line), fp)) {
+		char *p = line;
+		while (*p && isspace((unsigned char)*p))
+			p++;
+		if (!*p || *p == '#' || *p == ';' || *p == '/' || *p == '[')
+			continue;
+		char *save = NULL;
+		char *t1 = strtok_r(p, " \t:=\r\n", &save);
+		char *t2 = strtok_r(NULL, " \t:=\r\n", &save);
+		uint8_t val = 0;
+		if (!t1 || !t2 || !parse_hex_token_byte(t2, &val))
+			continue;
+		for (size_t i = 0; i < 128; i++) {
+			if (!strcasecmp(t1, gn28l95_tbl2_map[i].name)) {
+				uint8_t r = (uint8_t)(0x80U + gn28l95_tbl2_map[i].off);
+				vals[r] = val;
+				present[r] = true;
+				break;
+			}
+		}
+	}
+	fclose(fp);
+	return 0;
+}
+
+
+/*
  * Program Semtech GN28L96 / GN28L97 from 7 OEM ASCII LUT files per bobtest
  * `write_all_datas_to_GN28L96 / GN28L97 @ 0x15ff0..0x163d0`.
  */
@@ -964,18 +1143,25 @@ static int program_gn28l95_ascii(int fd, int bus, const char *base_dir,
 {
 	int rc = bosa_unlock_ff(fd, bus);
 
+	/* OEM /bin/bobtest write_all_datas_to_GN28L95 (@0x11394..0x1150c):
+	 *   A2_Lower (no page switch, 0x00..0x7a) ->
+	 *   Modualtion_LUT page 0x04 -> Bias_LUT page 0x05 ->
+	 *   APD_LUT page 0x06 -> A2_Table_2 page 0x02 -> park 0x02.
+	 * bobtest maps page 0x04 to Modualtion_LUT and page 0x05 to Bias_LUT
+	 * (jump table at 0x11410: idx1=page4 for Mod, idx2=page5 for Bias). */
 	static const struct {
 		uint8_t page;
 		uint8_t start_reg;
 		uint8_t end_reg;
 		const char *c1;
 		const char *c2;
+		bool named;
 	} tbls[] = {
-		{ 0x00U, 0x00U, 0x7aU, "A2_Lower.txt",       NULL },
-		{ 0x04U, 0x80U, 0xffU, "Bias_LUT.txt",       NULL },
-		{ 0x05U, 0x80U, 0xffU, "Modualtion_LUT.txt", "Modulation_LUT.txt" },
-		{ 0x06U, 0xc0U, 0xffU, "APD_LUT.txt",        "apd_LUT.txt" },
-		{ 0x02U, 0x80U, 0xffU, "A2_Table_2.txt",     "Table_02.txt" },
+		{ 0x00U, 0x00U, 0x7aU, "A2_Lower.txt",       NULL, false },
+		{ 0x04U, 0x80U, 0xffU, "Modualtion_LUT.txt", "Modulation_LUT.txt", false },
+		{ 0x05U, 0x80U, 0xffU, "Bias_LUT.txt",       NULL, false },
+		{ 0x06U, 0xc0U, 0xffU, "APD_LUT.txt",        "apd_LUT.txt", false },
+		{ 0x02U, 0x80U, 0xffU, "A2_Table_2.txt",     "Table_02.txt", true },
 	};
 
 	for (size_t i = 0; i < sizeof(tbls) / sizeof(tbls[0]) && !rc; i++) {
@@ -986,8 +1172,11 @@ static int program_gn28l95_ascii(int fd, int bus, const char *base_dir,
 			continue;
 		uint8_t vals[256];
 		bool pres[256];
-		if (load_ascii_reg_table(fp, tbls[i].start_reg, tbls[i].end_reg,
-					 false, vals, pres) < 0)
+		if (tbls[i].named) {
+			if (load_gn28l95_tbl2_named(fp, vals, pres) < 0)
+				continue;
+		} else if (load_ascii_reg_table(fp, tbls[i].start_reg, tbls[i].end_reg,
+						false, vals, pres) < 0)
 			continue;
 		rc = bosa_select_page(fd, bus, tbls[i].page, 5000U);
 		for (int r = tbls[i].start_reg; r <= tbls[i].end_reg && !rc; r++) {
