@@ -653,7 +653,7 @@ return view.extend({
 
 		var contentBox = E('div', { 'id': 'zx279131-hw-content' });
 		var pollDot = E('span', { 'class': 'zx-hw-dot zx-hw-dot-success' });
-		var pollLabel = E('span', {}, _('Auto refresh: On (3s)'));
+		var pollLabel = E('span', {}, _('Auto refresh: On (5s)'));
 
 		var updateView = function(nextData) {
 			var detailsEl = contentBox.querySelector('details[data-zxhw-details]');
@@ -687,7 +687,7 @@ return view.extend({
 				pollDot.className = 'zx-hw-dot ' +
 					(self.polling ? 'zx-hw-dot-success' : 'zx-hw-dot-muted');
 				dom.content(pollLabel, self.polling ?
-					_('Auto refresh: On (3s)') : _('Auto refresh: Paused'));
+					_('Auto refresh: On (5s)') : _('Auto refresh: Paused'));
 			}
 		}, [ pollDot, pollLabel ]);
 
@@ -718,7 +718,7 @@ return view.extend({
 			if (!self.polling)
 				return Promise.resolve();
 			return doRefresh();
-		}, 3);
+		}, 5);
 
 		return E('div', { 'class': 'zx-hw-root' }, [
 			E('div', { 'class': 'zx-hw-header' }, [

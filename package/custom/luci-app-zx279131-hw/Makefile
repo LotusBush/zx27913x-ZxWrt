@@ -14,6 +14,8 @@ PKG_RELEASE:=1
 PKG_LICENSE:=Apache-2.0
 PKG_MAINTAINER:=czghzh <czghzh@users.noreply.github.com>
 
+PKG_FILE_DEPENDS:=$(CURDIR)
+
 include $(TOPDIR)/feeds/luci/luci.mk
 
 # call BuildPackage - OpenWrt buildroot signature

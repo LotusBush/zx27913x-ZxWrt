@@ -11,6 +11,8 @@ PKG_VERSION:=0.1.0
 PKG_RELEASE:=1
 PKG_LICENSE:=Apache-2.0
 
+PKG_FILE_DEPENDS:=$(CURDIR)
+
 include $(TOPDIR)/feeds/luci/luci.mk
 
 # call BuildPackage: feed scanner marker; luci.mk generates the package rules.

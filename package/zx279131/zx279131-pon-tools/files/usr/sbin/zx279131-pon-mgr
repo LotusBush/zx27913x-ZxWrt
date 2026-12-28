@@ -756,6 +756,20 @@ find_mtd_num() {
 # ---------------------------------------------------------------------------
 FAC_MODEL=""; FAC_SN=""; FAC_HWVER=""; FAC_VENDOR=""; FAC_VSSN=""
 FAC_MAC=""; FAC_REGID=""; FAC_LOID=""; FAC_LOIDPASS=""; FAC_GPONPWD=""
+FACTORY_CACHE="/tmp/zx279131-factory.cache"
+
+factory_cache_write() {
+	local f="$FACTORY_CACHE.tmp.$$" k v
+	{
+		for k in FAC_MODEL FAC_SN FAC_HWVER FAC_VENDOR FAC_VSSN \
+			 FAC_MAC FAC_REGID FAC_LOID FAC_LOIDPASS FAC_GPONPWD; do
+			eval "v=\$$k"
+			v=$(printf '%s' "$v" | tr -d "\\047")
+			printf "%s='%s'\n" "$k" "$v"
+		done
+	} > "$f" 2>/dev/null && mv "$f" "$FACTORY_CACHE" 2>/dev/null
+	rm -f "$f" 2>/dev/null
+}
 
 factory_parse_hex() {
 	awk -v s="$1" '
@@ -795,6 +809,13 @@ factory_load() {
 	local num mnt hex tags
 	FAC_MODEL=""; FAC_SN=""; FAC_HWVER=""; FAC_VENDOR=""; FAC_VSSN=""
 	FAC_MAC=""; FAC_REGID=""; FAC_LOID=""; FAC_LOIDPASS=""; FAC_GPONPWD=""
+
+	# Factory partitions are read-only: cache the parsed tags in /tmp so
+	# status-json polling does not mount jffs2 on every call.
+	if [ -s "$FACTORY_CACHE" ]; then
+		. "$FACTORY_CACHE" 2>/dev/null
+		[ -n "$FAC_SN" ] || [ -n "$FAC_MAC" ] && return 0
+	fi
 
 	num=$(find_mtd_num "parameter tags")
 	[ -n "$num" ] || return 1
@@ -840,6 +861,7 @@ factory_load() {
 	[ -n "$FAC_GPONPWD" ] && [ -z "$FAC_LOIDPASS" ] && FAC_LOIDPASS="$FAC_GPONPWD"
 
 	[ -n "$FAC_SN" ] || [ -n "$FAC_MAC" ] || return 1
+	factory_cache_write
 	return 0
 }
 
