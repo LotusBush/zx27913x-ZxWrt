@@ -9,19 +9,15 @@
 
 ## 设备支持情况
 
-### ZX279131 目标（`target/linux/zx279131`）
+本仓库只列出**在本仓库实际编译并验证/测试过**的机型。其余机型的适配情况请直接参考上游 [ZWRT](https://github.com/fxfall/ZWRT)。
 
-| 设备 | Profile | 状态 | 说明 |
-| :--- | :--- | :--- | :--- |
-| ZTE/Skyworth **SKD848** | `zte_skd848` | **开发中 / 实机验证** | 本项目主开发设备。512 MiB DDR3、256 MiB SPI-NAND、4×GbE、MT7915 Wi-Fi 6、USB 3.0+2.0、GN28L95 BOSA。详见 [docs/SKD848.md](docs/SKD848.md) |
-| Ruijie **T60G** | `ruijie_t60g` | 上游模板，未实机验证 | 同 SoC 的 GN28L95 参考机型，PON 流程基线来源 |
-| ZTE **F4610U** | `zte_f4610u` | 上游模板，未实机验证 | |
-| ZTE **F7610M0** | `zte_f7610m0` | 上游模板，未实机验证 | |
-| ZTE **F7610U** | `zte_f7610u` | 上游模板，未实机验证 | |
+| SoC 平台 | 本仓库已验证机型 | Profile | 状态 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| ZX279131 | ZTE/Skyworth **SKD848** | `zte_skd848` | 开发中 / 实机验证 | 本项目主开发设备：512 MiB DDR3、256 MiB SPI-NAND、4×GbE、MT7915 Wi-Fi 6、USB 3.0+2.0、GN28L95 BOSA。详见 [docs/SKD848.md](docs/SKD848.md) |
+| ZX279132 | ZTE **G7615** | `zte_g7615` | 本仓库编译/测试过 | 上游 ZWRT 模板；本仓库曾用于编译测试 |
+| ZX279133 | STAR **SG350H** | `star_sg350h` | 本仓库编译/测试过 | 上游 ZWRT 模板；本仓库曾用于编译测试，分区/驱动基线参考 |
 
-### ZX279133 / ZX279132 目标（`target/linux/zte`）
-
-沿用上游 ZWRT 支持的设备模板（STAR SG350H、ZTE SR1010/MAX、CMDC HX5-9saLite、ZTE F7005MV3、G7615/G7615AV5/G7615V2、F7615UV3b、F7015UV3b、G7715V5、Skyworth SK-D840N/SK-D849N CU 等）。各机型验证状态、分区方案和 TTL 刷机方法见上游文档索引 [docs/README.md](docs/README.md)。
+> 同平台的其他机型（如 ZX279131 的 T60G / F4610U / F7610M0 / F7610U，ZX279133/132 的其他光猫、路由器模板等）**不在本仓库承诺范围内**，适配情况与验证状态一律参考上游 ZWRT 仓库及其文档。
 
 ## SKD848 当前功能状态
 
