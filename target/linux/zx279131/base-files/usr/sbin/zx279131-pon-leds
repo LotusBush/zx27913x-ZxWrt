@@ -58,12 +58,16 @@ while :; do
 	state=$(cat "$STATUS_DIR/onu_state" 2>/dev/null | tr -d '\r\n')
 	rx_los=$(cat "$STATUS_DIR/rx_los" 2>/dev/null | tr -d '\r\n')
 	synced=$(cat "$STATUS_DIR/xgtc_sync" 2>/dev/null | tr -d '\r\n')
+	light=$(cat "$STATUS_DIR/phy_ready" 2>/dev/null | tr -d '\r\n')
 
+	# ZX279131: XMAC_DS_LOS bit5 (rx_los) reads 0 even with fiber unplugged;
+	# optical signal presence is SerDes rx_ready (phy_ready).  With light:
+	# O5 -> PON solid; otherwise PON blinks, LOS off.  Without light: LOS blinks.
 	case "$state" in
 	O5)
 		pon_mode=2; los_mode=0 ;;
 	*)
-		if [ "$rx_los" = "1" ] || [ "$synced" != "1" ]; then
+		if [ "$light" != "1" ] || [ "$rx_los" = "1" ]; then
 			pon_mode=0; los_mode=1
 		else
 			pon_mode=1; los_mode=0

@@ -1,0 +1,10 @@
+#!/bin/sh
+# SKD848/ZWRT: make Carbon the default LuCI theme (design's 30_ script wins
+# otherwise because both scripts only set mediaurlbase when unset).
+[ "$PKG_UPGRADE" = 1 ] && exit 0
+if uci -q get luci.themes.Carbon >/dev/null 2>&1 || uci set luci.themes.Carbon=/luci-static/carbon; then
+	[ "$(uci -q get luci.main.mediaurlbase)" = "/luci-static/carbon" ] || \
+		uci set luci.main.mediaurlbase=/luci-static/carbon
+	uci commit luci
+fi
+exit 0
