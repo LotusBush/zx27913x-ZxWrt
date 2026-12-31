@@ -90,7 +90,7 @@
 		led_power: led-power {
 			color = <LED_COLOR_ID_GREEN>;
 			function = LED_FUNCTION_POWER;
-			gpios = <&gpio0 42 GPIO_ACTIVE_LOW>;
+			gpios = <&gpio2 10 GPIO_ACTIVE_LOW>;
 			default-state = "on";
 		};
 
@@ -99,28 +99,28 @@
 		led_pon: led-pon {
 			function = "pon";
 			color = <LED_COLOR_ID_GREEN>;
-			gpios = <&gpio0 69 GPIO_ACTIVE_LOW>;
+			gpios = <&gpio4 5 GPIO_ACTIVE_LOW>;
 			default-state = "off";
 		};
 
 		led_los: led-los {
 			function = "los";
 			color = <LED_COLOR_ID_RED>;
-			gpios = <&gpio0 17 GPIO_ACTIVE_LOW>;
+			gpios = <&gpio1 1 GPIO_ACTIVE_LOW>;
 			default-state = "off";
 		};
 
 		led_net: led-net {
 			function = "net";
 			color = <LED_COLOR_ID_GREEN>;
-			gpios = <&gpio0 23 GPIO_ACTIVE_LOW>;
+			gpios = <&gpio1 7 GPIO_ACTIVE_LOW>;
 			default-state = "off";
 		};
 
 		led_wlan: led-wlan {
 			color = <LED_COLOR_ID_GREEN>;
 			function = LED_FUNCTION_WLAN;
-			gpios = <&gpio0 72 GPIO_ACTIVE_LOW>;
+			gpios = <&gpio4 8 GPIO_ACTIVE_LOW>;
 		};
 
 		led_wps: led-wps {
@@ -132,7 +132,7 @@
 		led_phone: led-phone {
 			color = <LED_COLOR_ID_GREEN>;
 			function = "phone";
-			gpios = <&gpio0 21 GPIO_ACTIVE_LOW>;
+			gpios = <&gpio1 5 GPIO_ACTIVE_LOW>;
 		};
 
 		led_usb1: led-usb1 {
@@ -157,14 +157,14 @@
 			color = <LED_COLOR_ID_GREEN>;
 			function = LED_FUNCTION_USB;
 			function-enumerator = <3>;
-			gpios = <&gpio0 52 GPIO_ACTIVE_LOW>;
+			gpios = <&gpio3 4 GPIO_ACTIVE_LOW>;
 		};
 
 		led_usb2_sib: led-usb2-sib {
 			color = <LED_COLOR_ID_GREEN>;
 			function = LED_FUNCTION_USB;
 			function-enumerator = <4>;
-			gpios = <&gpio0 49 GPIO_ACTIVE_LOW>;
+			gpios = <&gpio3 1 GPIO_ACTIVE_LOW>;
 		};
 	};
 
@@ -230,7 +230,7 @@
 };
 
 &pon {
-	tx-power-gpios = <&gpio0 48 GPIO_ACTIVE_LOW>;
+	tx-power-gpios = <&gpio3 0 GPIO_ACTIVE_LOW>;
 	bosa-i2c-bus = <&i2c0>;
 	bosa-i2c-addr = <0x51>;
 	status = "okay";
