@@ -42,6 +42,17 @@ define Build/skd848-kernel-slot
 	@mv "$@.new" "$@"
 endef
 
+# SKD849 (ZX279131) kernel1 slot: same ZTE 131 vendor header 0x1e0 as
+# SKD848, with its own slot header template extracted from SKD849 stock
+# mtd6-kernel1.bin (29 header bytes differ from SKD848).
+define Build/skd849-kernel-slot
+	$(STAGING_DIR_HOST)/bin/python3 \
+		$(TOPDIR)/target/linux/zx279131/image/skd848/mk-slot.py \
+		$(TOPDIR)/target/linux/zx279131/image/skd849/skd849_slot_hdr.bin \
+		"$@" "$@.new"
+	@mv "$@.new" "$@"
+endef
+
 define Device/Default
   PROFILES := Default
   FILESYSTEMS := squashfs
