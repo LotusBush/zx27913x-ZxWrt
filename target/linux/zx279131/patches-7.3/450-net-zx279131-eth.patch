@@ -10,7 +10,7 @@ flows using the PP classifier (CLA/OPC) and hardware egress/NH tables.
 ---
 --- /dev/null
 +++ b/drivers/net/ethernet/zte/zx279131-eth.c
-@@ -0,0 +1,3469 @@
+@@ -0,0 +1,3474 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * ZTE ZX279131 PP/SW + 4x internal GE PHY Ethernet driver.
@@ -308,8 +308,13 @@ flows using the PP classifier (CLA/OPC) and hardware egress/NH tables.
 +
 +static void zx_sw_set_learn(struct zx_eth *g, u32 port_mask)
 +{
++	/* bit0 = CPU port0 SA learning.  With 0x230=0 the per-port egress
++	 * masks exclude CPU port0, so CPU-bound unicast (TCP ACK/GET to the
++	 * bridge MAC) reaches the CPU only when BRG FDB has that MAC bound to
++	 * port0.  Keep bit0 enabled while hardware L2 bridging is active.
++	 */
 +	zx_sw_wr(g, ZX_SW_SBRG_LEARN,
-+		 port_mask ? port_mask << 1 : 0xffu);
++		 port_mask ? (port_mask << 1) | 0x1u : 0xffu);
 +}
 +
 +/*
