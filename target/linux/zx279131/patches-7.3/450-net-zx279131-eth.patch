@@ -10,7 +10,7 @@ flows using the PP classifier (CLA/OPC) and hardware egress/NH tables.
 ---
 --- /dev/null
 +++ b/drivers/net/ethernet/zte/zx279131-eth.c
-@@ -0,0 +1,3391 @@
+@@ -0,0 +1,3469 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * ZTE ZX279131 PP/SW + 4x internal GE PHY Ethernet driver.
@@ -483,6 +483,53 @@ flows using the PP classifier (CLA/OPC) and hardware egress/NH tables.
 +			   netif_carrier_ok(g->ports[i]->netdev) : 0);
 +	seq_printf(m, "l2_enabled=%d l2_ports=0x%x l2_mask=0x%x\n",
 +		   g->l2_enabled, g->l2_ports, g->l2_mask);
++	{
++		u32 saved = zx_sw_rd(g, 0x1c014);
++		u32 depth_idx = zx_sw_rd(g, 0x1c184) & 3u;
++		u32 ram, addr;
++
++		seq_printf(m, "fdb 0x1c014=0x%08x 0x1c184=0x%08x depth_idx=%u\n",
++			   saved, zx_sw_rd(g, 0x1c184), depth_idx);
++		for (ram = 0; ram < 4; ram++) {
++			for (addr = 0; addr < 256; addr++) {
++				u32 w0, w1, w2, t;
++				u8 b[9];
++
++				/* brg_ram_get @0x376eec: bit27 = read, ram<<22,
++				 * addr bits[9:0]; poll 0x1c018 bit0; read 3 words.
++				 * Pure read, restore 0x1c014 afterwards.
++				 */
++				zx_sw_wr(g, 0x1c014,
++					 0x08000000u | (ram << 22) | addr);
++				for (t = 0; t < 100; t++) {
++					if (zx_sw_rd(g, 0x1c018) & 1u)
++						break;
++					udelay(10);
++				}
++				w0 = zx_sw_rd(g, 0x1c01c);
++				w1 = zx_sw_rd(g, 0x1c020);
++				w2 = zx_sw_rd(g, 0x1c024);
++				b[0] = (u8)w0;
++				b[1] = (u8)(w0 >> 8);
++				b[2] = (u8)(w0 >> 16);
++				b[3] = (u8)(w0 >> 24);
++				b[4] = (u8)w1;
++				b[5] = (u8)(w1 >> 8);
++				b[6] = (u8)(w1 >> 16);
++				b[7] = (u8)(w1 >> 24);
++				b[8] = (u8)w2;
++				if (!w0 && !w1 && !w2)
++					continue;
++				seq_printf(m, "fdb ram%u addr=%u portmask=0x%02x "
++					   "mac=%02x:%02x:%02x:%02x:%02x:%02x "
++					   "vid=%u w2=0x%02x\n",
++					   ram, addr, b[0],
++					   b[6], b[5], b[4], b[3], b[2], b[1],
++					   (b[8] & 0xfu) << 8 | b[7], b[8]);
++			}
++		}
++		zx_sw_wr(g, 0x1c014, saved);
++	}
 +	return 0;
 +}
 +
@@ -2410,10 +2457,7 @@ flows using the PP classifier (CLA/OPC) and hardware egress/NH tables.
 +			writel(o->saved4088, g->pp + 0x4088);
 +			o->hw_cla_active = false;
 +		}
-+		/* OEM L2 CLA classification chain: without this chain the
-+		 * BRG 0x230=0 hardware bridge misroutes CPU-originated TCP
-+		 * SYN-ACK frames while ICMP/DHCP still pass.
-+		 */
++		/* OEM tm_acl_l2_fast_init CLA classification chain. */
 +		tcp_mask = o->saved4088 & 0x03f0U;
 +		if (!tcp_mask)
 +			tcp_mask = 0x0070U;
