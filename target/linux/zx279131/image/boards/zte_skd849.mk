@@ -21,11 +21,12 @@ define Device/zte_skd849
   KERNEL_SIZE := 31744k
   IMAGES := sysupgrade.bin
   IMAGE/sysupgrade.bin := sysupgrade-tar | append-metadata
-  DEVICE_PACKAGES += kmod-mt7916-firmware kmod-mt7915-firmware \
-                     zte-mtwifi-support \
+  DEVICE_PACKAGES += kmod-mt7915e kmod-mt7915-firmware kmod-mt7916-firmware \
+                     wpad-openssl zte-mtwifi-support \
+                     zte-pon-calibrate \
                      luci-theme-carbon luci-app-iptv luci-app-passwall \
                      luci-app-zx279131-hw luci-i18n-iptv-zh-cn \
                      luci-i18n-zx279131-hw-zh-cn luci-i18n-passwall-zh-cn \
-                     iperf3 i2c-tools usbutils pciutils htop
+                     iw ethtool i2c-tools usbutils pciutils htop iperf3
 endef
 TARGET_DEVICES += zte_skd849
