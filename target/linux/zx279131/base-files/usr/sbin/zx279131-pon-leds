@@ -60,11 +60,12 @@ while :; do
 	synced=$(cat "$STATUS_DIR/xgtc_sync" 2>/dev/null | tr -d '\r\n')
 	# Optical presence: XMAC_DS_LOS bit5 and SerDes rx_ready both stay 0/1
 	# falsely (CDR locks on noise without fiber).  BOSA DDM rx power raw ADC
-	# is 0 with no light and >0 with light.
+	# sits at a 1-count floor with no light (1 -> 0.1 uW -> -40 dBm), while
+	# real light gives a much larger raw value: require >= 3 (~ -35 dBm).
 	rx_raw=$(cat "$STATUS_DIR/bosa_ddm" 2>/dev/null | sed -n 's/.*rx_raw=\([0-9]*\).*/\1/p')
 	light=0
 	if [ -n "$rx_raw" ]; then
-		[ "$rx_raw" -gt 0 ] 2>/dev/null && light=1
+		[ "$rx_raw" -ge 3 ] 2>/dev/null && light=1
 	else
 		light=$(cat "$STATUS_DIR/phy_ready" 2>/dev/null | tr -d '\r\n')
 	fi

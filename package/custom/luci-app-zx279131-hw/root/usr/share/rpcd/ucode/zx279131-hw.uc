@@ -226,7 +226,8 @@ function read_optical() {
 	if (optical.voltage_raw != null)
 		optical.voltage_v = optical.voltage_raw / 10000.0;
 
-	optical.optical_signal = (optical.rx_pwr_raw || 0) > 0;
+	// No-light DDM rx floor is 1 raw count (-40 dBm); require >= 3 (~-35 dBm).
+	optical.optical_signal = (optical.rx_pwr_raw || 0) >= 3;
 
 	let proc = popen('/usr/sbin/zx279131-pon-mgr status-json 2>/dev/null', 'r');
 	if (proc) {
