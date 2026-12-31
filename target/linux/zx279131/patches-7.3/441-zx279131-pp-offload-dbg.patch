@@ -1,0 +1,155 @@
+--- a/drivers/net/ethernet/zte/zx279131_pp_offload.c
++++ b/drivers/net/ethernet/zte/zx279131_pp_offload.c
+@@ -239,6 +239,8 @@
+ 	u64 flows_added;
+ 	u64 flows_deleted;
+ 	u64 flows_failed;
++	u32 dbg_bind_lan, dbg_bind_indr, dbg_cb_calls, dbg_flow_replace;
++	u32 dbg_rej[24];
+ 	u64 hw_bytes_total;
+ };
+ 
+@@ -1366,10 +1368,18 @@
+ 	return 0;
+ }
+ 
++static inline int zx_pp_dbg_rej(struct zx_pp_offload *offload, int n)
++{
++	if (n >= 0 && n < 24)
++		offload->dbg_rej[n]++;
++	return -EOPNOTSUPP;
++}
++
+ static int zx_pp_flow_replace(struct zx_pp_offload *offload,
+ 			      struct zx_pp_block_ctx *ctx,
+ 			      struct flow_cls_offload *cls_flow)
+ {
++	offload->dbg_flow_replace++;
+ 	bool is_bridge = ctx->is_bridge;
+ 	struct zx_eth *eth = offload->eth;
+ 	struct flow_rule *rule = flow_cls_offload_flow_rule(cls_flow);
+@@ -1416,33 +1426,33 @@
+ 
+ 	if (!flow_rule_match_key(rule, FLOW_DISSECTOR_KEY_BASIC) ||
+ 	    !flow_rule_match_key(rule, FLOW_DISSECTOR_KEY_PORTS))
+-		return -EOPNOTSUPP;
++		return zx_pp_dbg_rej(offload, 0);
+ 
+ 	if (flow_rule_match_has_control_flags(rule, extack))
+-		return -EOPNOTSUPP;
++		return zx_pp_dbg_rej(offload, 1);
+ 
+ 	if (flow_rule_match_key(rule, FLOW_DISSECTOR_KEY_ENC_KEYID) ||
+ 	    flow_rule_match_key(rule, FLOW_DISSECTOR_KEY_ENC_IPV4_ADDRS) ||
+ 	    flow_rule_match_key(rule, FLOW_DISSECTOR_KEY_ENC_IPV6_ADDRS) ||
+ 	    flow_rule_match_key(rule, FLOW_DISSECTOR_KEY_ENC_PORTS))
+-		return -EOPNOTSUPP;
++		return zx_pp_dbg_rej(offload, 2);
+ 
+ 	flow_rule_match_basic(rule, &basic);
+ 	if (basic.mask->n_proto != htons(0xffff) ||
+ 	    basic.mask->ip_proto != 0xffU)
+-		return -EOPNOTSUPP;
++		return zx_pp_dbg_rej(offload, 3);
+ 
+ 	if (basic.key->ip_proto != IPPROTO_TCP &&
+ 	    basic.key->ip_proto != IPPROTO_UDP)
+-		return -EOPNOTSUPP;
++		return zx_pp_dbg_rej(offload, 4);
+ 
+ 	if (basic.key->n_proto == htons(ETH_P_IP)) {
+ 		if (!flow_rule_match_key(rule, FLOW_DISSECTOR_KEY_IPV4_ADDRS))
+-			return -EOPNOTSUPP;
++			return zx_pp_dbg_rej(offload, 5);
+ 		flow_rule_match_ipv4_addrs(rule, &v4);
+ 		if (v4.mask->src != htonl(0xffffffffU) ||
+ 		    v4.mask->dst != htonl(0xffffffffU))
+-			return -EOPNOTSUPP;
++			return zx_pp_dbg_rej(offload, 6);
+ 		memcpy(ip4_buf + 12, &v4.key->src, 4);
+ 		memcpy(ip4_buf + 16, &v4.key->dst, 4);
+ 		orig_sip4 = ntohl(v4.key->src);
+@@ -1451,20 +1461,20 @@
+ 		new_dip4 = orig_dip4;
+ 	} else if (basic.key->n_proto == htons(ETH_P_IPV6)) {
+ 		if (!flow_rule_match_key(rule, FLOW_DISSECTOR_KEY_IPV6_ADDRS))
+-			return -EOPNOTSUPP;
++			return zx_pp_dbg_rej(offload, 7);
+ 		flow_rule_match_ipv6_addrs(rule, &v6);
+ 		if (!zx_pp_ipv6_is_full_mask(&v6.mask->src) ||
+ 		    !zx_pp_ipv6_is_full_mask(&v6.mask->dst))
+-			return -EOPNOTSUPP;
++			return zx_pp_dbg_rej(offload, 8);
+ 		is_ipv6 = true;
+ 	} else {
+-		return -EOPNOTSUPP;
++		return zx_pp_dbg_rej(offload, 9);
+ 	}
+ 
+ 	flow_rule_match_ports(rule, &ports);
+ 	if (ports.mask->src != htons(0xffff) ||
+ 	    ports.mask->dst != htons(0xffff))
+-		return -EOPNOTSUPP;
++		return zx_pp_dbg_rej(offload, 10);
+ 	memcpy(l4_buf + 0, &ports.key->src, 2);
+ 	memcpy(l4_buf + 2, &ports.key->dst, 2);
+ 	orig_sport = ntohs(ports.key->src);
+@@ -1484,14 +1494,14 @@
+ 
+ 	tuple = (const struct flow_offload_tuple *)cls_flow->cookie;
+ 	if (!tuple)
+-		return -EOPNOTSUPP;
++		return zx_pp_dbg_rej(offload, 11);
+ 
+ 	if (ctx->is_indr && tuple->iifidx != ctx->ifindex)
+-		return -EOPNOTSUPP;
++		return zx_pp_dbg_rej(offload, 12);
+ 
+ 	indev = dev_get_by_index(&init_net, tuple->iifidx);
+ 	if (!indev)
+-		return -EOPNOTSUPP;
++		return zx_pp_dbg_rej(offload, 13);
+ 
+ 	if (!ctx->is_indr && zx_pp_is_wifi_netdev(indev)) {
+ 		ret = -EOPNOTSUPP;
+@@ -2030,6 +2040,8 @@
+ 	struct zx_pp_block_ctx *ctx = cb_priv;
+ 	struct zx_pp_offload *offload = ctx ? ctx->eth->offload : NULL;
+ 	struct flow_cls_offload *cls_flow = type_data;
++	if (offload)
++		offload->dbg_cb_calls++;
+ 
+ 	if (!offload || type != TC_SETUP_CLSFLOWER)
+ 		return -EOPNOTSUPP;
+@@ -2120,6 +2132,7 @@
+ 				return err;
+ 			}
+ 			flow_block_cb_add(block_cb, f);
++			offload->dbg_bind_indr++;
+ 			list_add_tail(&block_cb->driver_list,
+ 				      &offload->block_cb_list);
+ 		} else {
+@@ -2195,6 +2208,7 @@
+ 				return err;
+ 			}
+ 			flow_block_cb_add(block_cb, f);
++			offload->dbg_bind_lan++;
+ 			list_add_tail(&block_cb->driver_list,
+ 				      &offload->block_cb_list);
+ 		} else {
+@@ -2649,6 +2663,15 @@
+ 		   pp_r(eth, PP_BMU_FREE_CNT0) & 0x3fffU,
+ 		   pp_r(eth, 0x0c0d8U), pp_r(eth, 0x0c0d0U),
+ 		   pp_r(eth, 0x0c0d4U), sw_r(eth, IDM_RX_READY) & 0xffffU);
++	{
++		int q;
++		seq_printf(m, "dbg: bind_lan=%u bind_indr=%u replace_calls=%u rej=",
++			   offload->dbg_bind_lan, offload->dbg_bind_indr,
++			   offload->dbg_cb_calls);
++		for (q = 0; q < 24; q++)
++			seq_printf(m, "%u%s", offload->dbg_rej[q],
++				   q == 23 ? "\n" : ",");
++	}
+ 	seq_printf(m, "flows_active: %u added: %llu deleted: %llu failed: %llu hw_bytes_total: %llu\n",
+ 		   offload->flows_active, offload->flows_added,
+ 		   offload->flows_deleted, offload->flows_failed,
