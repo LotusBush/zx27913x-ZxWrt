@@ -404,7 +404,8 @@
 			      <0x0 0x14f0d000 0x0 0x1000>,	/* efuse */
 			      <0x0 0x17000000 0x0 0x300000>;	/* PON window */
 			reg-names = "pp", "sw", "mdio", "topcrm", "efuse", "pon";
-			interrupts = <GIC_SPI 39 IRQ_TYPE_LEVEL_HIGH>;
+			interrupts = <GIC_SPI 39 IRQ_TYPE_LEVEL_HIGH>,
+				     <GIC_SPI 38 IRQ_TYPE_LEVEL_HIGH>;
 			clocks = <&lsp1_clk ZX279133_LSP1_CLK_MDIO0_WCLK>,
 				 <&lsp1_clk ZX279133_LSP1_CLK_MDIO0_PCLK>;
 			clock-names = "mdio_wclk", "mdio_pclk";
