@@ -10,7 +10,7 @@ flows using the PP classifier (CLA/OPC) and hardware egress/NH tables.
 ---
 --- /dev/null
 +++ b/drivers/net/ethernet/zte/zx279131-eth.c
-@@ -0,0 +1,3387 @@
+@@ -0,0 +1,3391 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * ZTE ZX279131 PP/SW + 4x internal GE PHY Ethernet driver.
@@ -1512,7 +1512,11 @@ flows using the PP classifier (CLA/OPC) and hardware egress/NH tables.
 +	zx_sw_wr(g, 0x1c014, 0x01000000);
 +	zx_sw_wr(g, 0x1c01c, 0x00078001);
 +	zx_sw_wr(g, 0x1c008, 0x00260000);
-+	zx_sw_wr(g, 0x1c3c0, 0x31e);
++	/* CPU port0 egress reset default is 0x39e (verified on PonWrt
++	 * working baseline); 0x31e drops bit7 and breaks CPU-originated
++	 * TCP switching when 0x230=0 on a 2+ port bridge.
++	 */
++	zx_sw_wr(g, 0x1c3c0, 0x39e);
 +	zx_sw_wr(g, 0x1c3c4, 1);
 +	zx_sw_wr(g, 0x1c3c8, 1);
 +	zx_sw_wr(g, 0x1c3cc, 1);
