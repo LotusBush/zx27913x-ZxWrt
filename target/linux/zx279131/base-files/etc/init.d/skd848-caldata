@@ -4,7 +4,7 @@
 # /usr/sbin/zte-pon-calibrate via /etc/init.d/zx279131-pon.
 START=05
 
-boot() {
+start() {
 	. /lib/functions.sh
 	case "$(board_name)" in zte,skd848|zte,skd849) ;; *) return 0 ;; esac
 
