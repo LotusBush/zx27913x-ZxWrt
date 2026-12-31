@@ -2374,10 +2374,31 @@ flows using the PP classifier (CLA/OPC) and hardware egress/NH tables.
 +	memset(n, 0, sizeof(*n));
 +}
 +
++/* OEM tm_acl_l2_fast_init extra index table, captured by full 11-round
++ * user-space replay on SKD849 (same source as PonWrt cfcbb49).
++ * ram=0, addr=1..11, 5 words per write, twice per index_id.
++ */
++static void zx_pp_set_oem_l2_extra_index(struct zx_eth *g)
++{
++	static const u32 ipv4[5] = {
++		0x0016a492U, 0x80000000U, 0x2100e0c0U, 0x00002001U, 0x00000001U
++	};
++	static const u32 ipv6[5] = {
++		0xdb6db6dbU, 0x616b6db6U, 0xe0c0a080U, 0x61412100U, 0x00c1a185U
++	};
++	int k;
++
++	for (k = 1; k <= 11; k++) {
++		zx_pp_cla_write_words(g, 0, k, ipv4, 5);
++		zx_pp_cla_write_words(g, 0, k, ipv6, 5);
++	}
++}
++
 +static void zx_pp_sync_cla_mode_locked(struct zx_pp_offload *o)
 +{
 +	struct zx_eth *g = o->g;
 +	u32 buf[18];
++	u32 ttl_cfg, tcp_mask;
 +	int i;
 +
 +	if (!o->enabled || !o->flows_active) {
@@ -2389,8 +2410,20 @@ flows using the PP classifier (CLA/OPC) and hardware egress/NH tables.
 +			writel(o->saved4088, g->pp + 0x4088);
 +			o->hw_cla_active = false;
 +		}
-+		writel(0, g->pp + 0x4174);
-+		writel(1, g->pp + 0x408c);
++		/* OEM L2 CLA classification chain: without this chain the
++		 * BRG 0x230=0 hardware bridge misroutes CPU-originated TCP
++		 * SYN-ACK frames while ICMP/DHCP still pass.
++		 */
++		tcp_mask = o->saved4088 & 0x03f0U;
++		if (!tcp_mask)
++			tcp_mask = 0x0070U;
++		ttl_cfg = (o->saved4088 & ~0x03ffU) | tcp_mask | 0x5U;
++		zx_pp_set_oem_l2_extra_index(g);
++		writel(ttl_cfg, g->pp + 0x4088);
++		writel(1, g->pp + 0x4094);
++		writel(3, g->pp + 0x4174);
++		writel(0x0000372dU, g->pp + 0x408c);
++		writel(0x0000372cU, g->pp + 0x4098);
 +		writel(o->saved4048, g->pp + 0x4048);
 +		return;
 +	}
@@ -2946,6 +2979,7 @@ flows using the PP classifier (CLA/OPC) and hardware egress/NH tables.
 +	dev_info(g->dev, "PP offload context ready (4048=%08x 4050=%08x 4088=%08x 408c=%08x 4174=%08x)\n",
 +		 o->saved4048, o->saved4050, o->saved4088, o->saved408c,
 +		 o->saved4174);
++	zx_pp_sync_cla_mode_locked(o);
 +	return 0;
 +}
 +
