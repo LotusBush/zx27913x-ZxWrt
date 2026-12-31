@@ -1,10 +1,11 @@
 #!/bin/sh /etc/rc.common
-# SKD848: stage MT7915 EEPROM from retained "wlan" JFFS2 before mt7915e
-# kmodloader probe. BOSA optical calibration is handled by ZWRT native
-# /usr/sbin/zte-pon-calibrate via /etc/init.d/zx279131-pon.
+# SKD848: stage MT7915 EEPROM from the read-only "wlan" JFFS2 partition
+# before kmodloader loads mt7915e (boot START=10). The firmware hotplug
+# callback (11-mt76-caldata) fires only AFTER request_firmware fails, which
+# is too late for the PCI probe, so staging here makes calibration real.
 START=05
 
-start() {
+boot() {
 	. /lib/functions.sh
 	case "$(board_name)" in zte,skd848|zte,skd849) ;; *) return 0 ;; esac
 
@@ -20,27 +21,30 @@ start() {
 	}
 
 	src=""
-	for cand in "$mnt/MT7916_EEPROM.bin" "$mnt/caldata/MT7916_EEPROM.bin" "$mnt/MT7915_EEPROM.bin" "$mnt/caldata/MT7915_EEPROM.bin" "$mnt/caldata"; do
-		[ -s "$cand" ] && { src="$cand"; break; }
+	kind=""
+	for cand in "$mnt/MT7916_EEPROM.bin" "$mnt/caldata/MT7916_EEPROM.bin"; do
+		[ -s "$cand" ] && { src="$cand"; kind="7916"; break; }
 	done
+	if [ -z "$src" ]; then
+		for cand in "$mnt/MT7915_EEPROM.bin" "$mnt/caldata/MT7915_EEPROM.bin" "$mnt/caldata"; do
+			[ -s "$cand" ] && { src="$cand"; kind="7915"; break; }
+		done
+	fi
+
 	if [ -n "$src" ]; then
 		mkdir -p /lib/firmware/mediatek
-		case "$src" in
-		*/MT7916_EEPROM.bin)
+		if [ "$kind" = "7916" ]; then
 			cp -f "$src" /lib/firmware/mediatek/mt7916_eeprom.bin
 			chmod 0644 /lib/firmware/mediatek/mt7916_eeprom.bin
-			;;
-		*)
+		else
 			cp -f "$src" /lib/firmware/mediatek/mt7915_eeprom.bin
 			cp -f "$src" /lib/firmware/mediatek/mt7915_eeprom_dbdc.bin
 			chmod 0644 /lib/firmware/mediatek/mt7915_eeprom.bin \
 				/lib/firmware/mediatek/mt7915_eeprom_dbdc.bin
-			;;
-		esac
+		fi
 	fi
 
 	umount "$mnt" 2>/dev/null
 	rmdir "$mnt" 2>/dev/null
-}
 
-boot() { start "$@"; }
+}

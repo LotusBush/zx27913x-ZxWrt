@@ -6,10 +6,9 @@
 [ -n "$FIRMWARE" ] || exit 0
 [ -e "/lib/firmware/$FIRMWARE" ] && exit 0
 
-# SKD848 stores its MT7915 DBDC calibration in the read-only "wlan" JFFS2
-# partition as MT7915_EEPROM.bin (not MT7916_EEPROM.bin).  Mount it read-only
-# and stage both mt7915_eeprom.bin and mt7915_eeprom_dbdc.bin (verified on
-# 6.18 PonWrt).
+# SKD848/SKD849: MT7915 EEPROM calibration lives in the read-only "wlan" JFFS2
+# partition (0x5800000, 4 MiB) as MT7915_EEPROM.bin (plus GN28L95_datas).
+# Append-only: existing f7610m0/f7610u handling below is unchanged.
 if [ "$(board_name)" = "zte,skd848" ] || [ "$(board_name)" = "zte,skd849" ]; then
 	case "$FIRMWARE" in
 	mediatek/mt7915_eeprom.bin|mediatek/mt7915_eeprom_dbdc.bin|mediatek/mt7916_eeprom.bin|mt7915_eeprom.bin) ;;
@@ -23,28 +22,91 @@ if [ "$(board_name)" = "zte,skd848" ] || [ "$(board_name)" = "zte,skd849" ]; the
 		exit 1
 	}
 	src=""
-	for cand in "$mnt/MT7916_EEPROM.bin" "$mnt/caldata/MT7916_EEPROM.bin" "$mnt/MT7915_EEPROM.bin" "$mnt/caldata/MT7915_EEPROM.bin" "$mnt/caldata"; do
-		[ -s "$cand" ] && { src="$cand"; break; }
+	kind=""
+	for cand in "$mnt/MT7916_EEPROM.bin" "$mnt/caldata/MT7916_EEPROM.bin"; do
+		[ -s "$cand" ] && { src="$cand"; kind="7916"; break; }
 	done
+	if [ -z "$src" ]; then
+		for cand in "$mnt/MT7915_EEPROM.bin" "$mnt/caldata/MT7915_EEPROM.bin" "$mnt/caldata"; do
+			[ -s "$cand" ] && { src="$cand"; kind="7915"; break; }
+		done
+	fi
 	if [ -n "$src" ]; then
-		dst="/lib/firmware/mediatek/mt7915_eeprom.bin"
-		mkdir -p "${dst%/*}"
-		cp -f "$src" "$dst" && chmod 0644 "$dst"
-		cp -f "$src" /lib/firmware/mediatek/mt7915_eeprom_dbdc.bin && \
-			chmod 0644 /lib/firmware/mediatek/mt7915_eeprom_dbdc.bin
-		[ "$FIRMWARE" != "mediatek/mt7916_eeprom.bin" ] || \
-			cp -f "$src" /lib/firmware/mediatek/mt7916_eeprom.bin
-		case "$src" in
-		*/MT7916_EEPROM.bin)
+		mkdir -p /lib/firmware/mediatek
+		if [ "$kind" = "7916" ]; then
 			cp -f "$src" /lib/firmware/mediatek/mt7916_eeprom.bin && \
 				chmod 0644 /lib/firmware/mediatek/mt7916_eeprom.bin
-			;;
-		esac
+		else
+			# mt7915e asks for mt7915_eeprom.bin (single band) or
+			# mt7915_eeprom_dbdc.bin (DBDC); provide whichever is requested.
+			dst="/lib/firmware/mediatek/mt7915_eeprom.bin"
+			cp -f "$src" "$dst" && chmod 0644 "$dst"
+			cp -f "$src" /lib/firmware/mediatek/mt7915_eeprom_dbdc.bin && \
+				chmod 0644 /lib/firmware/mediatek/mt7915_eeprom_dbdc.bin
+		fi
 	fi
 	umount "$mnt" 2>/dev/null
 	rmdir "$mnt" 2>/dev/null
 	exit 0
 fi
+
+
+[ -e "/lib/firmware/$FIRMWARE" ] && exit 0
+
+. /lib/functions.sh
+. /lib/functions/caldata.sh
+. /lib/functions/system.sh
+
+zte_paramtag_read_mac() {
+	local mtd_idx mnt mac
+
+	mtd_idx=$(find_mtd_index "parameter-tags")
+	[ -n "$mtd_idx" ] || mtd_idx=$(find_mtd_index "parameter_tags")
+	[ -n "$mtd_idx" ] || return 1
+
+	mnt=$(mktemp -d /tmp/ptag_fw.XXXXXX) || return 1
+	if mount -t jffs2 -o ro "/dev/mtdblock${mtd_idx}" "$mnt" 2>/dev/null; then
+		if [ -f "$mnt/paramtag" ]; then
+			mac=$(hexdump -v -e '1/1 "%02x"' "$mnt/paramtag" | awk '
+			function hbyte(s, p,   a, b) {
+				a = index("0123456789abcdef", substr(s, p, 1)) - 1
+				b = index("0123456789abcdef", substr(s, p + 1, 1)) - 1
+				return (a >= 0 && b >= 0) ? (a * 16 + b) : -1
+			}
+			function hu16le(s, p,   lo, hi) {
+				lo = hbyte(s, p); hi = hbyte(s, p + 2)
+				return (lo >= 0 && hi >= 0) ? (lo + hi * 256) : -1
+			}
+			{
+				s = tolower($0)
+				if (substr(s, 1, 8) != "54414748") exit 1
+				pos = 41 # byte offset 20 * 2 + 1
+				n = length(s)
+				while (pos + 11 <= n) {
+					tag = substr(s, pos, 4)
+					alen = hu16le(s, pos + 8)
+					if (alen < 0) exit 1
+					if (tag == "0001" && alen == 6 && pos + 23 <= n) {
+						printf "%s:%s:%s:%s:%s:%s",
+							substr(s, pos+12, 2), substr(s, pos+14, 2),
+							substr(s, pos+16, 2), substr(s, pos+18, 2),
+							substr(s, pos+20, 2), substr(s, pos+22, 2)
+						exit 0
+					}
+					step = int((6 + alen + 3) / 4) * 4
+					if (step <= 0) exit 1
+					pos += step * 2
+				}
+				exit 1
+			}')
+		fi
+		umount "$mnt" 2>/dev/null
+	fi
+	rmdir "$mnt" 2>/dev/null
+
+	mac=$(macaddr_canonicalize "$mac")
+	[ -n "$mac" ] && echo "$mac"
+}
 
 case "$FIRMWARE" in
 mediatek/mt7916_eeprom.bin|\
