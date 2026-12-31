@@ -10,7 +10,7 @@ flows using the PP classifier (CLA/OPC) and hardware egress/NH tables.
 ---
 --- /dev/null
 +++ b/drivers/net/ethernet/zte/zx279131-eth.c
-@@ -0,0 +1,3382 @@
+@@ -0,0 +1,3375 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * ZTE ZX279131 PP/SW + 4x internal GE PHY Ethernet driver.
@@ -304,13 +304,6 @@ flows using the PP classifier (CLA/OPC) and hardware egress/NH tables.
 +		zx_sw_wr(g, ZX_SW_SBRG_EGRESS(ZX_SW_VLAN_GE_PORT(i)),
 +			 egress);
 +	}
-+	/* CPU port0 egress: when BRG hardware forwarding is active (0x230=0),
-+	 * CPU-originated frames (TCP/HTTP replies) must reach the GE ports of
-+	 * the bridge; otherwise port0 keeps its trap-only egress 0x01 and TCP
-+	 * breaks even though ICMP/DHCP via the CPU TX path still work.
-+	 */
-+	zx_sw_wr(g, ZX_SW_SBRG_EGRESS(ZX_SW_VLAN_CPU_PORT),
-+		 port_mask ? port_mask << 1 : 1);
 +}
 +
 +static void zx_sw_set_learn(struct zx_eth *g, u32 port_mask)
