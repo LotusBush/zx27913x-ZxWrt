@@ -1,0 +1,12 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# dnsmasq.init dhcp_check() runs a one-shot udhcpc on br-lan and refuses to
+# start lan DHCP if any DHCP Offer is seen, caching the failure in
+# /tmp/dnsmasq.*.br-lan.dhcp until the interface is brought up again.
+# force=1 skips dhcp_check() so the local 192.168.1.0/24 DHCP server always
+# starts even when another DHCP server is visible on the same L2 domain.
+uci -q get dhcp.lan.force >/dev/null 2>&1 || {
+	uci -q set dhcp.lan.force='1'
+	uci -q commit dhcp
+}
+exit 0
