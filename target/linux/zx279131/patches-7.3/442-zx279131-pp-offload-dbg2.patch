@@ -1,0 +1,222 @@
+--- a/drivers/net/ethernet/zte/zx279131_pp_offload.c
++++ b/drivers/net/ethernet/zte/zx279131_pp_offload.c
+@@ -240,7 +240,8 @@
+ 	u64 flows_deleted;
+ 	u64 flows_failed;
+ 	u32 dbg_bind_lan, dbg_bind_indr, dbg_cb_calls, dbg_flow_replace;
+-	u32 dbg_rej[24];
++	u32 dbg_replace_lan, dbg_replace_indr;
++	u32 dbg_rej[64];
+ 	u64 hw_bytes_total;
+ };
+ 
+@@ -1370,7 +1371,7 @@
+ 
+ static inline int zx_pp_dbg_rej(struct zx_pp_offload *offload, int n)
+ {
+-	if (n >= 0 && n < 24)
++	if (n >= 0 && n < 64)
+ 		offload->dbg_rej[n]++;
+ 	return -EOPNOTSUPP;
+ }
+@@ -1380,6 +1381,10 @@
+ 			      struct flow_cls_offload *cls_flow)
+ {
+ 	offload->dbg_flow_replace++;
++	if (ctx->is_indr)
++		offload->dbg_replace_indr++;
++	else
++		offload->dbg_replace_lan++;
+ 	bool is_bridge = ctx->is_bridge;
+ 	struct zx_eth *eth = offload->eth;
+ 	struct flow_rule *rule = flow_cls_offload_flow_rule(cls_flow);
+@@ -1504,20 +1509,22 @@
+ 		return zx_pp_dbg_rej(offload, 13);
+ 
+ 	if (!ctx->is_indr && zx_pp_is_wifi_netdev(indev)) {
+-		ret = -EOPNOTSUPP;
++		ret = zx_pp_dbg_rej(offload, 24);
+ 		goto out_put_in;
+ 	}
+ 
+ 	ret = zx_pp_map_in_port(eth, indev, &in_port);
+ 	if (ret == -EOPNOTSUPP && ctx->is_indr)
+ 		ret = zx_pp_map_wifi_port(offload, indev, &in_port);
+-	if (ret)
++	if (ret) {
++		zx_pp_dbg_rej(offload, 42);
+ 		goto out_put_in;
++	}
+ 
+ 	for (i = 0; i < tuple->encap_num; i++) {
+ 		if (tuple->encap[i].proto == htons(ETH_P_PPP_SES)) {
+ 			if (rx_pppoe) {
+-				ret = -EOPNOTSUPP;
++				ret = zx_pp_dbg_rej(offload, 25);
+ 				goto out_put_in;
+ 			}
+ 			rx_pppoe = true;
+@@ -1526,13 +1533,13 @@
+ 			if (tuple->in_vlan_ingress & BIT(i))
+ 				continue;
+ 			if (rx_vlan) {
+-				ret = -EOPNOTSUPP;
++				ret = zx_pp_dbg_rej(offload, 26);
+ 				goto out_put_in;
+ 			}
+ 			rx_vlan = true;
+ 			rx_vid = tuple->encap[i].id;
+ 		} else {
+-			ret = -EOPNOTSUPP;
++			ret = zx_pp_dbg_rej(offload, 27);
+ 			goto out_put_in;
+ 		}
+ 	}
+@@ -1549,7 +1556,7 @@
+ 			switch (act->mangle.htype) {
+ 			case FLOW_ACT_MANGLE_HDR_TYPE_ETH:
+ 				if (is_bridge || off > 12 || (off & 3U)) {
+-					ret = -EOPNOTSUPP;
++					ret = zx_pp_dbg_rej(offload, 28);
+ 					goto out_put_in;
+ 				}
+ 				p = (u32 *)(eth_buf + off);
+@@ -1563,7 +1570,7 @@
+ 			case FLOW_ACT_MANGLE_HDR_TYPE_IP4:
+ 				if (is_bridge || is_ipv6 ||
+ 				    (off != 12 && off != 16)) {
+-					ret = -EOPNOTSUPP;
++					ret = zx_pp_dbg_rej(offload, 29);
+ 					goto out_put_in;
+ 				}
+ 				p = (u32 *)(ip4_buf + off);
+@@ -1577,7 +1584,7 @@
+ 			case FLOW_ACT_MANGLE_HDR_TYPE_TCP:
+ 			case FLOW_ACT_MANGLE_HDR_TYPE_UDP:
+ 				if (is_bridge || off != 0) {
+-					ret = -EOPNOTSUPP;
++					ret = zx_pp_dbg_rej(offload, 30);
+ 					goto out_put_in;
+ 				}
+ 				p = (u32 *)(l4_buf + 0);
+@@ -1594,14 +1601,14 @@
+ 				break;
+ 			case FLOW_ACT_MANGLE_HDR_TYPE_IP6:
+ 			default:
+-				ret = -EOPNOTSUPP;
++				ret = zx_pp_dbg_rej(offload, 31);
+ 				goto out_put_in;
+ 			}
+ 			break;
+ 		}
+ 		case FLOW_ACTION_VLAN_POP:
+ 			if (!cur_vlan) {
+-				ret = -EOPNOTSUPP;
++				ret = zx_pp_dbg_rej(offload, 32);
+ 				goto out_put_in;
+ 			}
+ 			cur_vlan = false;
+@@ -1610,7 +1617,7 @@
+ 			break;
+ 		case FLOW_ACTION_VLAN_PUSH:
+ 			if (cur_vlan || act->vlan.proto != htons(ETH_P_8021Q)) {
+-				ret = -EOPNOTSUPP;
++				ret = zx_pp_dbg_rej(offload, 33);
+ 				goto out_put_in;
+ 			}
+ 			cur_vlan = true;
+@@ -1619,7 +1626,7 @@
+ 			break;
+ 		case FLOW_ACTION_PPPOE_PUSH:
+ 			if (is_bridge || rx_pppoe || tx_pppoe) {
+-				ret = -EOPNOTSUPP;
++				ret = zx_pp_dbg_rej(offload, 34);
+ 				goto out_put_in;
+ 			}
+ 			tx_pppoe = true;
+@@ -1631,25 +1638,27 @@
+ 		case FLOW_ACTION_CSUM:
+ 			break;
+ 		default:
+-			ret = -EOPNOTSUPP;
++			ret = zx_pp_dbg_rej(offload, 35);
+ 			goto out_put_in;
+ 		}
+ 	}
+ 
+ 	if (!outdev) {
+-		ret = -EOPNOTSUPP;
++		ret = zx_pp_dbg_rej(offload, 36);
+ 		goto out_put_in;
+ 	}
+ 
+ 	ret = zx_pp_map_out_port(eth, outdev, &out_port);
+ 	if (ret == -EOPNOTSUPP)
+ 		ret = zx_pp_map_wifi_port(offload, outdev, &out_port);
+-	if (ret)
++	if (ret) {
++		zx_pp_dbg_rej(offload, 43);
+ 		goto out_put_in;
++	}
+ 
+ 	if (is_bridge && in_port == out_port &&
+ 	    cur_vlan == rx_vlan && (!cur_vlan || cur_vid == rx_vid)) {
+-		ret = -EOPNOTSUPP;
++		ret = zx_pp_dbg_rej(offload, 37);
+ 		goto out_put_in;
+ 	}
+ 
+@@ -1657,7 +1666,7 @@
+ 		if (!has_dmac_mangle || !has_smac_mangle ||
+ 		    is_zero_ether_addr(eth_buf + 0) ||
+ 		    is_zero_ether_addr(eth_buf + 6)) {
+-			ret = -EOPNOTSUPP;
++			ret = zx_pp_dbg_rej(offload, 38);
+ 			goto out_put_in;
+ 		}
+ 		if (!is_ipv6) {
+@@ -1690,7 +1699,7 @@
+ 		}
+ 	} else if (rx_pppoe || tx_pppoe || snat_sip_en || dnat_dip_en ||
+ 		   new_sport_en || new_dport_en) {
+-		ret = -EOPNOTSUPP;
++		ret = zx_pp_dbg_rej(offload, 39);
+ 		goto out_put_in;
+ 	}
+ 
+@@ -1708,7 +1717,7 @@
+ 							    &tcont_idx, &gem_id);
+ 		rcu_read_unlock();
+ 		if (!ok) {
+-			ret = -EOPNOTSUPP;
++			ret = zx_pp_dbg_rej(offload, 40);
+ 			goto out_put_in;
+ 		}
+ 		gem_field = gem_id;
+@@ -1722,7 +1731,7 @@
+ 		/* UNI<->UNI / Wi-Fi offload needs the ZWRT single-bank CLA layout;
+ 		 * PonWrt's dual-bank dir=UP/DN encoding stalls USCH/IDM. Keep on
+ 		 * kernel software offload until the table layout is ported properly. */
+-		ret = -EOPNOTSUPP;
++		ret = zx_pp_dbg_rej(offload, 41);
+ 		goto out_put_in;
+ 	}
+ 
+@@ -2665,12 +2674,13 @@
+ 		   pp_r(eth, 0x0c0d4U), sw_r(eth, IDM_RX_READY) & 0xffffU);
+ 	{
+ 		int q;
+-		seq_printf(m, "dbg: bind_lan=%u bind_indr=%u replace_calls=%u rej=",
++		seq_printf(m, "dbg: bind_lan=%u bind_indr=%u cb_calls=%u flow_replace=%u(lan=%u,indr=%u) rej=",
+ 			   offload->dbg_bind_lan, offload->dbg_bind_indr,
+-			   offload->dbg_cb_calls);
+-		for (q = 0; q < 24; q++)
++			   offload->dbg_cb_calls, offload->dbg_flow_replace,
++			   offload->dbg_replace_lan, offload->dbg_replace_indr);
++		for (q = 0; q < 64; q++)
+ 			seq_printf(m, "%u%s", offload->dbg_rej[q],
+-				   q == 23 ? "\n" : ",");
++				   q == 63 ? "\n" : ",");
+ 	}
+ 	seq_printf(m, "flows_active: %u added: %llu deleted: %llu failed: %llu hw_bytes_total: %llu\n",
+ 		   offload->flows_active, offload->flows_added,
