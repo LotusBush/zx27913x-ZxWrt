@@ -152,7 +152,7 @@ start() {
 		! grep -q ' /sys/kernel/debug ' /proc/mounts && \
 		mount -t debugfs none /sys/kernel/debug 2>/dev/null
 
-	if [ ! -d /sys/module/zx279131_pon ]; then
+	if [ ! -f "$CALIB_FLAG" ]; then
 		modprobe i2c-dev 2>/dev/null
 		[ -e "/dev/i2c-${i2c_bus}" ] || mknod "/dev/i2c-${i2c_bus}" c 89 "$i2c_bus" 2>/dev/null
 
@@ -177,6 +177,9 @@ start() {
 			fi
 		fi
 
+	fi
+
+	if [ ! -d /sys/module/zx279131_pon ]; then
 		ko="/lib/modules/$(uname -r)/zx279131-pon.ko"
 		if [ ! -f "$ko" ]; then
 			logger -t zx279131-pon "module not found: $ko"
@@ -190,6 +193,14 @@ start() {
 			logger -t zx279131-pon "insmod failed"
 			return 1
 		}
+	fi
+
+	# built-in PON has no module params: apply UCI credentials via the same
+	# sysfs nodes used by the manual calibration / LuCI plugin.
+	xpon="/sys/devices/platform/soc/17000000.pon/net/pon0/xpon"
+	if [ -d "$xpon" ]; then
+		[ -n "$sn" ] && echo "$sn" > "$xpon/serial_number" 2>/dev/null
+		[ -n "$regid" ] && echo "$regid" > "$xpon/registration_id" 2>/dev/null
 	fi
 	load_omci
 	return 0

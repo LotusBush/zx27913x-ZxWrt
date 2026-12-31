@@ -4,12 +4,13 @@
 # /usr/sbin/zte-pon-calibrate via /etc/init.d/zx279131-pon.
 START=05
 
-start() {
+boot() {
 	. /lib/functions.sh
-	[ "$(board_name)" = "zte,skd848" ] || return 0
+	case "$(board_name)" in zte,skd848|zte,skd849) ;; *) return 0 ;; esac
 
 	[ -e /lib/firmware/mediatek/mt7915_eeprom_dbdc.bin ] && return 0
 	[ -e /lib/firmware/mediatek/mt7915_eeprom.bin ] && return 0
+	[ -e /lib/firmware/mediatek/mt7916_eeprom.bin ] && return 0
 
 	mnt="/tmp/skd848-caldata.$$"
 	mkdir -p "$mnt" || return 0
@@ -19,15 +20,23 @@ start() {
 	}
 
 	src=""
-	for cand in "$mnt/MT7915_EEPROM.bin" "$mnt/caldata/MT7915_EEPROM.bin" "$mnt/caldata"; do
+	for cand in "$mnt/MT7916_EEPROM.bin" "$mnt/caldata/MT7916_EEPROM.bin" "$mnt/MT7915_EEPROM.bin" "$mnt/caldata/MT7915_EEPROM.bin" "$mnt/caldata"; do
 		[ -s "$cand" ] && { src="$cand"; break; }
 	done
 	if [ -n "$src" ]; then
 		mkdir -p /lib/firmware/mediatek
-		cp -f "$src" /lib/firmware/mediatek/mt7915_eeprom.bin
-		cp -f "$src" /lib/firmware/mediatek/mt7915_eeprom_dbdc.bin
-		chmod 0644 /lib/firmware/mediatek/mt7915_eeprom.bin \
-			/lib/firmware/mediatek/mt7915_eeprom_dbdc.bin
+		case "$src" in
+		*/MT7916_EEPROM.bin)
+			cp -f "$src" /lib/firmware/mediatek/mt7916_eeprom.bin
+			chmod 0644 /lib/firmware/mediatek/mt7916_eeprom.bin
+			;;
+		*)
+			cp -f "$src" /lib/firmware/mediatek/mt7915_eeprom.bin
+			cp -f "$src" /lib/firmware/mediatek/mt7915_eeprom_dbdc.bin
+			chmod 0644 /lib/firmware/mediatek/mt7915_eeprom.bin \
+				/lib/firmware/mediatek/mt7915_eeprom_dbdc.bin
+			;;
+		esac
 	fi
 
 	umount "$mnt" 2>/dev/null

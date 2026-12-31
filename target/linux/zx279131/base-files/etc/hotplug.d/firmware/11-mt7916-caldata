@@ -10,7 +10,7 @@
 # partition as MT7915_EEPROM.bin (not MT7916_EEPROM.bin).  Mount it read-only
 # and stage both mt7915_eeprom.bin and mt7915_eeprom_dbdc.bin (verified on
 # 6.18 PonWrt).
-if [ "$(board_name)" = "zte,skd848" ]; then
+if [ "$(board_name)" = "zte,skd848" ] || [ "$(board_name)" = "zte,skd849" ]; then
 	case "$FIRMWARE" in
 	mediatek/mt7915_eeprom.bin|mediatek/mt7915_eeprom_dbdc.bin|mediatek/mt7916_eeprom.bin|mt7915_eeprom.bin) ;;
 	*) exit 0 ;;
@@ -23,17 +23,25 @@ if [ "$(board_name)" = "zte,skd848" ]; then
 		exit 1
 	}
 	src=""
-	for cand in "$mnt/MT7915_EEPROM.bin" "$mnt/caldata/MT7915_EEPROM.bin" "$mnt/caldata"; do
+	for cand in "$mnt/MT7916_EEPROM.bin" "$mnt/caldata/MT7916_EEPROM.bin" "$mnt/MT7915_EEPROM.bin" "$mnt/caldata/MT7915_EEPROM.bin" "$mnt/caldata"; do
 		[ -s "$cand" ] && { src="$cand"; break; }
 	done
 	if [ -n "$src" ]; then
-		dst="/lib/firmware/mediatek/mt7915_eeprom.bin"
-		mkdir -p "${dst%/*}"
-		cp -f "$src" "$dst" && chmod 0644 "$dst"
-		cp -f "$src" /lib/firmware/mediatek/mt7915_eeprom_dbdc.bin && \
-			chmod 0644 /lib/firmware/mediatek/mt7915_eeprom_dbdc.bin
-		[ "$FIRMWARE" != "mediatek/mt7916_eeprom.bin" ] || \
-			cp -f "$src" /lib/firmware/mediatek/mt7916_eeprom.bin
+		mkdir -p /lib/firmware/mediatek
+		case "$src" in
+		*/MT7916_EEPROM.bin)
+			cp -f "$src" /lib/firmware/mediatek/mt7916_eeprom.bin && \
+				chmod 0644 /lib/firmware/mediatek/mt7916_eeprom.bin
+			;;
+		*)
+			dst="/lib/firmware/mediatek/mt7915_eeprom.bin"
+			cp -f "$src" "$dst" && chmod 0644 "$dst"
+			cp -f "$src" /lib/firmware/mediatek/mt7915_eeprom_dbdc.bin && \
+				chmod 0644 /lib/firmware/mediatek/mt7915_eeprom_dbdc.bin
+			[ "$FIRMWARE" != "mediatek/mt7916_eeprom.bin" ] || \
+				cp -f "$src" /lib/firmware/mediatek/mt7916_eeprom.bin
+			;;
+		esac
 	fi
 	umount "$mnt" 2>/dev/null
 	rmdir "$mnt" 2>/dev/null
