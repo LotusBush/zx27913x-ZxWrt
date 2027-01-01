@@ -1,0 +1,52 @@
+--- a/drivers/net/ethernet/zte/zx279131_pp_offload.c
++++ b/drivers/net/ethernet/zte/zx279131_pp_offload.c
+@@ -1422,6 +1422,7 @@
+ 	bool has_eth_match = false;
+ 	bool has_dmac_mangle = false, has_smac_mangle = false;
+ 	bool is_ipv6 = false;
++	bool is_uni_l3 = false;
+ 	bool rx_vlan = false, cur_vlan = false;
+ 	u16 rx_vid = 0, cur_vid = 0;
+ 	u8 cur_pcp = 0;
+@@ -1737,15 +1738,24 @@
+ 		gem_id = (out_port < 4) ? (0x21U + out_port) : (0x20U | out_port);
+ 		gem_field = gem_id;
+ 		tcont_idx = 0;
++	} else if (!is_bridge && in_port < 4 && out_port < 4) {
++		/* Wired UNI L3 uses the ZWRT single-bank port encoding, expressed
++		 * in this driver's w[0..2] fields:
++		 *   d[0] = in_port<<9 | out_port<<4 | BIT(30) | 0x84
++		 *   d[1] = (out_port&1)<<31 | 0x38008000 (plus L3 actions)
++		 *   d[2] = base | (out_port>>1) (plus MTU/PPPoE actions)
++		 * UP/bank0, tcont=in_port, queue=out_port, gem=0 is the same
++		 * encoding.  Keep Wi-Fi/IDM and L2 bridge out of this first step.
++		 */
++		dir = ZX_PP_DIR_UP;
++		tcont_idx = in_port;
++		is_uni_l3 = true;
+ 	} else {
+-		/* UNI<->UNI / Wi-Fi offload needs the ZWRT single-bank CLA layout;
+-		 * PonWrt's dual-bank dir=UP/DN encoding stalls USCH/IDM. Keep on
+-		 * kernel software offload until the table layout is ported properly. */
+ 		ret = zx_pp_dbg_rej(offload, 41);
+ 		goto out_put_in;
+ 	}
+ 
+-	if (!is_bridge) {
++	if (!is_bridge && !is_uni_l3) {
+ 		rule_idx = is_ipv6 ? ZX_PP_RULE_L3_V6 : ZX_PP_RULE_L3_V4;
+ 	} else {
+ 		u8 ext_idx = (in_port < 4) ? (in_port + 1U) :
+@@ -1812,8 +1822,10 @@
+ 	if (ret)
+ 		goto err_rel_nh;
+ 
+-	tcont_field = (dir == ZX_PP_DIR_UP) ? ((u32)tcont_idx & 0x1fU) : 0U;
+-	queue_field = (dir == ZX_PP_DIR_UP) ? ((u32)cur_pcp & 0x7U) : 0U;
++	tcont_field = is_uni_l3 ? (u32)in_port :
++		      ((dir == ZX_PP_DIR_UP) ? ((u32)tcont_idx & 0x1fU) : 0U);
++	queue_field = is_uni_l3 ? (u32)out_port :
++		      ((dir == ZX_PP_DIR_UP) ? ((u32)cur_pcp & 0x7U) : 0U);
+ 	{
+ 		u32 dev_mtu = READ_ONCE(outdev->mtu);
+ 		u32 l3_mtu = (tx_pppoe && dev_mtu > 8U) ? (dev_mtu - 8U) : dev_mtu;

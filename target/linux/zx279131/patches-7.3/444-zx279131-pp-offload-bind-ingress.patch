@@ -1,0 +1,91 @@
+--- a/drivers/net/ethernet/zte/zx279131_pp_offload.c
++++ b/drivers/net/ethernet/zte/zx279131_pp_offload.c
+@@ -193,6 +193,7 @@
+ 	bool is_bridge;
+ 	bool is_indr;
+ 	int ifindex;
++	u8 in_port;
+ };
+ 
+ struct zx_pp_offload {
+@@ -1514,8 +1515,8 @@
+ 	if (!tuple)
+ 		return zx_pp_dbg_rej(offload, 11);
+ 
+-	if (ctx->is_indr && tuple->iifidx != ctx->ifindex)
+-		zx_pp_dbg_rej(offload, 12);
++	if (tuple->iifidx != ctx->ifindex)
++		return zx_pp_dbg_rej(offload, 12);
+ 
+ 	indev = dev_get_by_index(&init_net, tuple->iifidx);
+ 	if (!indev)
+@@ -1525,13 +1526,10 @@
+ 			    tuple->iifidx, ctx->ifindex, ctx->is_indr ? 1 : 0,
+ 			    indev->name);
+ 
+-	ret = zx_pp_map_in_port(eth, indev, &in_port);
+-	if (ret == -EOPNOTSUPP)
+-		ret = zx_pp_map_wifi_port(offload, indev, &in_port);
+-	if (ret) {
+-		zx_pp_dbg_rej(offload, 42);
+-		goto out_put_in;
+-	}
++	/* Ingress ownership is fixed when the per-netdev flow block binds.
++	 * Do not rediscover it through a potentially different tuple netdevice.
++	 */
++	in_port = ctx->in_port;
+ 
+ 	for (i = 0; i < tuple->encap_num; i++) {
+ 		if (tuple->encap[i].proto == htons(ETH_P_PPP_SES)) {
+@@ -2140,6 +2138,7 @@
+ 					 ft->type->family == NFPROTO_BRIDGE;
+ 			ctx->is_indr = true;
+ 			ctx->ifindex = dev->ifindex;
++			ctx->in_port = 0x10U + (u8)slot;
+ 			block_cb = flow_indr_block_cb_alloc(zx_pp_offload_block_cb,
+ 							    dev, ctx,
+ 							    zx_pp_block_ctx_release,
+@@ -2193,19 +2192,19 @@
+ 	struct flow_block_cb *block_cb;
+ 	struct zx_pp_block_ctx *ctx;
+ 	const struct nf_flowtable *ft;
+-	u8 dummy_port;
++	u8 bind_port;
+ 
+ 	if (!offload || type != TC_SETUP_FT)
+ 		return -EOPNOTSUPP;
+ 
+-	if (zx_pp_map_in_port(eth, ndev, &dummy_port))
++	if (zx_pp_map_in_port(eth, ndev, &bind_port))
+ 		return -EOPNOTSUPP;
+ 
+ 	switch (f->command) {
+ 	case FLOW_BLOCK_BIND:
+ 		mutex_lock(&offload->lock);
+ 		block_cb = flow_block_cb_lookup(f->block, zx_pp_offload_block_cb,
+-						eth);
++						ndev);
+ 		if (!block_cb) {
+ 			ctx = kzalloc(sizeof(*ctx), GFP_KERNEL);
+ 			if (!ctx) {
+@@ -2218,8 +2217,10 @@
+ 			ctx->block = f->block;
+ 			ctx->is_bridge = ft->type &&
+ 					 ft->type->family == NFPROTO_BRIDGE;
++			ctx->ifindex = ndev->ifindex;
++			ctx->in_port = bind_port;
+ 			block_cb = flow_block_cb_alloc(zx_pp_offload_block_cb,
+-						       eth, ctx,
++						       ndev, ctx,
+ 						       zx_pp_block_ctx_release);
+ 			if (IS_ERR(block_cb)) {
+ 				int err = PTR_ERR(block_cb);
+@@ -2241,7 +2242,7 @@
+ 	case FLOW_BLOCK_UNBIND:
+ 		mutex_lock(&offload->lock);
+ 		block_cb = flow_block_cb_lookup(f->block, zx_pp_offload_block_cb,
+-						eth);
++						ndev);
+ 		if (!block_cb) {
+ 			mutex_unlock(&offload->lock);
+ 			return -ENOENT;
