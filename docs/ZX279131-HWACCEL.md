@@ -100,7 +100,17 @@ ZXPP flow_replace: iif=5 ctx_if=16 indr=1 indev=lan4
 
 已确认范围：不承载 Wi-Fi/IDM、桥接 L2 或 PON 业务，也不声称找齐整个原厂 SDK。它是真实 OEM session→hash rule 局部链路的待验证候选；后续交换层如何按新 DA 完成物理出口仍需实机证明。成功条件仍是双向硬件字节增长、`hw_bytes_total` 非零、q0/PP 计数和 CPU 降低，以及 LuCI/L2 不退化。
 
-## 7. 不再重复的旧路
+## 7. `oemuni-r1` 双机交付记录（待实机认证）
+
+提交：`7e05b82f6b07ff647f9980fe56ab1aae4735ae15`，已推 Gitea/GitHub `zwrt-mainline`。SKD849、SKD848 各自执行 `make target/linux/compile -j50` 和 `make -j50`，日志 `ALL_BUILD_OK 2027-01-02-09-00-39`；实际编译源已含 `ctx->in_port = bind_port`、`in_port = ctx->in_port`、`gem_field = 7U` 和 UNI tcont/queue 零值，对象 `zx279131_pp_offload.o` 为 334984 字节。两机 HTTP 均为 200；Windows 调试机下载 SHA256 也与源文件一致。
+
+- SKD849：`47769887` 字节，SHA256 `1d7482fbd6370edc0cebe966c12da0bd326dd66b341c1c3145ed0acec0d39f42`；调试机 `D:\tftp32\zwrt-zx279131-skd849-oemuni-r1.bin`。
+- SKD848：`47769887` 字节，SHA256 `152eb694406ea0b37372357c4fff1ab762f4e4133e4215a86cd41402d5c3a131`；调试机 `D:\tftp32\zwrt-zx279131-skd848-oemuni-r1.bin`。
+- 发布路径：`/home/work/firmware/zx27913x/{skd848,skd849}/sysupgrade/2027-01-02-09-00-39/`；HTTP 基址 `http://10.16.1.10:8090/zx27913x/`。
+
+预计两向 UNI 新 hash 的 `w[0]` 均为 `0x400004b4`（gem=7）。若硬件字节仍为 0，应继续核查 hash key、方向、valid/action 和后续交换层交接，不能把 `w[16]` 的 `3/7` 当作盲改目标。
+
+## 8. 不再重复的旧路
 
 - 不再用单个 `CFG0/CFG1/OTH_IDX/BRG/ISOLATE` 值替换来“试出”L2/L3；2026-12-29 至 30 日已有多次断网或无卸载效果的实机否定记录。
 - 不把 SKD848/SKD849/F7610M 的不同构建常量互相照抄；跨设备只共用经指令级证明的寄存器语义和动态参数推导。
@@ -108,7 +118,7 @@ ZXPP flow_replace: iif=5 ctx_if=16 indr=1 indev=lan4
 - `445` 采用的 ZWRT `tcont=in_port / queue=out_port / gem=0` 直接出口编码已被实机零转发否定，不再继续叠加该方向的小幅试值。
 - 不根据编译日期猜运行版本；必须查新代码标记、符号和实机行为。2027-01-01 设备编译日期未变，但日志已经证明 `8ab73f6be1` 在运行。
 
-## 8. 权威参考资料
+## 9. 权威参考资料
 
 - 本仓库 git 历史及 `docs/SKD848-development-log.md`。
 - PonWrt `docs/SKD849-OEM-HWACCEL-REBUILD.md`：原厂 BRG/CLA/IDM 反编译记录，含历史更正。
