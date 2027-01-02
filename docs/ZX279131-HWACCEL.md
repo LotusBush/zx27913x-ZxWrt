@@ -1,6 +1,6 @@
 # ZX279131 硬件加速开发现场（SKD848 / SKD849）
 
-最后更新：2027-01-01（北京时间）。本文只记录有源码、反编译或实机读数支撑的事实；历史候选和已被推翻的判断保留在提交历史与 PonWrt 反编译文档中，不作为当前结论。
+最后更新：2027-01-02（北京时间）。本文只记录有源码、反编译或实机读数支撑的事实；历史候选和已被推翻的判断保留在提交历史与 PonWrt 反编译文档中，不作为当前结论。
 
 ## 1. 目标与项目边界
 
@@ -53,7 +53,7 @@ ZXPP flow_replace: iif=5 ctx_if=16 indr=1 indev=lan4
 
 这次失败说明需要换掉的是**入口归属模型**，不是再寻找一种 `lanN` 映射技巧。
 
-## 4. 当前修复：BIND 时固定入口，每口 callback 认领流（待实机）
+## 4. BIND 时固定入口，每口 callback 认领流（已实机确认）
 
 内核 `nf_flow_offload_tuple()` 遍历 flowtable 的 `flow_block.cb_list`，逐个调用 `block_cb->cb()`。旧 ZWRT 也按 `dev` 保存每口 block 上下文。当前 PonWrt 移植代码却把四个 LAN 口合并为一个 `ident=eth` 的 callback，然后在下发时重新 `dev_get_by_index()` 并反查端口；这条反查链在 ZWRT 7.3 实机上全部失败，而 BIND 阶段同一 `zx_pp_map_in_port()` 已成功。
 
@@ -69,52 +69,46 @@ ZXPP flow_replace: iif=5 ctx_if=16 indr=1 indev=lan4
 
 - 非 owner callback 的 `rej[12]` 增长是正常的；owner 应继续走到后续阶段。
 - 原 `rej[42]` 反查路径已经删除，不能再以它判断结果。
-- PON↔LAN/Wi-Fi：应看到 `flows_active/added` 和真实硬件字节，先恢复 PonWrt 原有 L3 范围。
+- PON↔LAN/Wi-Fi：目前只确认可建 CLA 表项，尚无实机硬件字节证明已恢复卸载；不能用 PON 光纤作当前验收。
 - UNI↔UNI：若继续到 `rej[41]`，证明已经越过往日建流入口，下一步才是该分支所需的单 bank/原厂 L3 数据面开发。
 - `flows_active>0` 仍不等于转发成功，必须同时验证吞吐、CPU、双向流量和 LuCI/L2 基线。
 
 上一候选 `2027-01-01-22-38-09` 已被上述实机结果否定，不作为可用版本推荐。
 
-## 5. 有线 UNI L3：字段等价推导与本次隔离范围
+## 5. `unil3-r1` 实机否定结论：建流成功但零硬件转发
 
-用户已明确：当前不能为测试 PON L3 而接入光纤并中断现有宽带，验收先只看 UNI L3。单独 BIND 修复不会使 UNI 流越过原 `rej[41]`，因此不作为单独候选交付。
+构建候选 `2027-01-01-23-22-35`（commit `1a97afe5e2`）两版均通过内核/完整镜像门禁。SKD849 于 2027-01-02 完成 UNI 路由测速，仍在软件转发：
 
-`445-zx279131-pp-offload-wired-uni-l3.patch` 只新增 **非桥接、物理 LAN→物理 LAN** 的 L3 流。旧 ZWRT 单 bank 代码的字段为：
+- LAN3→LAN4 约 850.9 Mbps、LAN4→LAN3 约 850.9 Mbps，一个 CPU 核心达到 100%。
+- `hw_cla_active: 1`，`flows_active: 2 added: 40 deleted: 38 failed: 0`，但 `hw_bytes_total: 0`。
+- `cla_up_cnt: fwd=0 trap=194`，PP q0 队列达到 `8186564` 包；`flows_active` 只表示软件建流。
+- 活跃条目 `hash=0x02c UP L3 v4 rule=0x0e in=2 out=3 ... bytes=0` 与 `hash=0x09d UP L3 v4 rule=0x12 in=3 out=2 ... bytes=0`。
+- 已通过只读 CLA 窗口核实真实硬件 hash：`0x02c` 为 `w[0]=0x400004b4 w[14]=0x000e0000 w[16]=0x82d00007 w[17]=1`；`0x09d` 为 `w[0]=0x400006a4 w[14]=0x00120000 w[16]=0x89e00007 w[17]=1`。rule RAM `0x1c/0x24`，首字均为 `0x0016a492`。
 
-```text
-d[0] = in_port<<9 | out_port<<4 | BIT(30) | 0x84
-d[1] = (out_port&1)<<31 | 0x38008000
-d[2] = base | (out_port>>1)
-bank = 0
-```
+因此 `444` 的入口归属修复有效，`445` 也确实下发了硬件表；失败仅可归结为转发链路未命中或出口/action 契约不成立，不能称修好。实机还给出 PCP=0、无 VLAN/PPPoE，后续 OEM 对照只覆盖这一精确场景。
 
-当前驱动公共写法的等价条件为 `dir=UP(bank0)`、`tcont_field=in_port`、`queue_field=out_port`、`gem_field=0`。这不是另猜一组寄存器值，而是对两套 C 代码位域逐项做代数对应。L3 NAT/MTU 等其余 action 位仍由当前驱动生成，不删除。
+## 6. OEM SDK 的 LAN→LAN 出口契约与 `oemuni` 候选
 
-selector 使用当前表已有的每入口布局：IPv4 `(in_port+1)*4+2`，IPv6 `(in_port+1)*4+3`。PON 流仍使用原全局 L3 selector，不变。
+这次不再沿用旧 ZWRT 的位域等价推导，改查真正调用 `cla_set_L3_fast_rule_table` 的原厂 SDK 实现。证据源为 `/home/work/tmp/skd849-rootfs/kmodule/tm.ko`，反汇编注释保存在 `/home/work/tmp/skd849-zte-fast-l3-add.txt`、`skd849-tm-get-fastHashRule.txt`、`skd849-tm-acl-fast-add-v4v6.txt`、`skd849-tm-acl-fast-add.txt`。
 
-### 与历史相似实验的严格区别
+1. `zte_api_fast_l3_session_add` @ `0x7bde8–0x7be64`：UNI→UNI 时把 forward 输入的逻辑 UNI 4–7 归一到 6，标记为 `0x8006`；日志明确为 `lan to lan.gemport`。
+2. `tm_acl_get_fastHashRule` @ `0x6a078`：先清 `0x8000`；`.rodata+0x1e58` 跳转表字节 `[24,0,2,4,6,8,10,...]` 以 `0x6a098` 为基址，逻辑 6 命中 `0x6a0c0`，得到 **raw `gemport_uni=7`**。`0x6a05c` 的 `bfi w0,w20,#14,#16` 将其写入 `w[0][14..29]`。
+3. 所以不能直接照抄 `0x8006` 到 raw 表项；它是 session 的逻辑标记，不是最终的 16 位硬件字段。
+4. 当前零 VLAN、零 PCP、零 PPPoE 的有线 UNI 路径中，生成的 tcont/queue 字段保持零。固定字段及 action 由 `0x69e3c–0x69f74` 形成；原始 bridge mid 为零，VLAN mode/prio 零时 L3 selector 仍为 5，匹配当前 per-ingress layout。
+5. OEM 生成的 raw hash key 依次是无符号优先级、DIP、SIP、DPORT、SPORT、TCP/IP mask、IPv6 扩展字段。当前驱动采用相同 SIP/DIP 与端口顺序，IPv4 扩展为零；没有依据进行 src/dst 对调。
+6. `446-zx279131-pp-offload-oem-uni-egress.patch` 仅在原来的非桥接、物理 LAN→LAN 范围内使用 `dir=UP`、`gem_field=7`、`tcont_field=0`、`queue_field=0`，保留每口 BIND、per-ingress selector、现有 L3 action 和 `w[16]` 的 `3/7`。未改任何全局寄存器。
 
-- 12 月 29 日旧实验把 UNI、Wi-Fi/IDM 同时放行，Wi-Fi 断链使整体测试失效；本版只允许 `!is_bridge && in_port<4 && out_port<4`，Wi-Fi/IDM 不进新分支。
-- 早期版本缺每入口 selector；本版使用现有表中按入口的 rule。
-- 后续多版夹带 `CFG0/CFG1/BRG/ISOLATE` 改动并引发环回；本版完全不改这些寄存器及其初始化。
-- 本版只回答一个问题：**有线 UNI 路由 L3 能否建流并实际转发**。Wi-Fi L2/L3 和桥接硬件化仍留待这条链路认证后分别开发。
+已确认范围：不承载 Wi-Fi/IDM、桥接 L2 或 PON 业务，也不声称找齐整个原厂 SDK。它是真实 OEM session→hash rule 局部链路的待验证候选；后续交换层如何按新 DA 完成物理出口仍需实机证明。成功条件仍是双向硬件字节增长、`hw_bytes_total` 非零、q0/PP 计数和 CPU 降低，以及 LuCI/L2 不退化。
 
-验收必须包含：`flows_active/added`、`active_flows` 条目与硬件字节、UNI 路由实测吞吐和 CPU、回程流量、基础 LuCI/L2。若只建流但无硬件字节或业务不通，仍判失败。
-
-构建候选：`2027-01-01-23-22-35`，两版均通过内核/完整镜像门禁，尚未实机认证。
-
-- SKD849 `zwrt-zx279131-skd849-unil3.bin`：SHA256 `338e37045803fe6d7d83f83cf4d9a5d035611280565632b156808d57e5636e89`
-- SKD848 `zwrt-zx279131-skd848-unil3.bin`：SHA256 `fa515d34d0bc397e1fcbb73af7dde24be0142d1fd7bbd8b7107f42b4911663f5`
-
-## 6. 不再重复的旧路
+## 7. 不再重复的旧路
 
 - 不再用单个 `CFG0/CFG1/OTH_IDX/BRG/ISOLATE` 值替换来“试出”L2/L3；2026-12-29 至 30 日已有多次断网或无卸载效果的实机否定记录。
 - 不把 SKD848/SKD849/F7610M 的不同构建常量互相照抄；跨设备只共用经指令级证明的寄存器语义和动态参数推导。
 - 不把 PonWrt 的 PON↔UNI 双 bank 编码直接用于 UNI↔UNI；源码当前明确在该方向返回 `-EOPNOTSUPP`。
-- 不把 ZWRT 旧单 bank 代码视为已认证的完整 L3 方案；移植前仍需逐项核对 tuple 方向、selector、hash 和出口语义。
+- `445` 采用的 ZWRT `tcont=in_port / queue=out_port / gem=0` 直接出口编码已被实机零转发否定，不再继续叠加该方向的小幅试值。
 - 不根据编译日期猜运行版本；必须查新代码标记、符号和实机行为。2027-01-01 设备编译日期未变，但日志已经证明 `8ab73f6be1` 在运行。
 
-## 7. 权威参考资料
+## 8. 权威参考资料
 
 - 本仓库 git 历史及 `docs/SKD848-development-log.md`。
 - PonWrt `docs/SKD849-OEM-HWACCEL-REBUILD.md`：原厂 BRG/CLA/IDM 反编译记录，含历史更正。

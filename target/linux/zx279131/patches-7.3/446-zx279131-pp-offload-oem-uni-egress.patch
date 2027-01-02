@@ -1,0 +1,40 @@
+--- a/drivers/net/ethernet/zte/zx279131_pp_offload.c
++++ b/drivers/net/ethernet/zte/zx279131_pp_offload.c
+@@ -1739,16 +1739,17 @@
+ 		gem_field = gem_id;
+ 		tcont_idx = 0;
+ 	} else if (!is_bridge && in_port < 4 && out_port < 4) {
+-		/* Wired UNI L3 uses the ZWRT single-bank port encoding, expressed
+-		 * in this driver's w[0..2] fields:
+-		 *   d[0] = in_port<<9 | out_port<<4 | BIT(30) | 0x84
+-		 *   d[1] = (out_port&1)<<31 | 0x38008000 (plus L3 actions)
+-		 *   d[2] = base | (out_port>>1) (plus MTU/PPPoE actions)
+-		 * UP/bank0, tcont=in_port, queue=out_port, gem=0 is the same
+-		 * encoding.  Keep Wi-Fi/IDM and L2 bridge out of this first step.
++		/* OEM zte_api_fast_l3_session_add lan-to-lan path normalizes
++		 * logical UNI 4..7 to 6 with the 0x8000 marker.  In
++		 * tm_acl_get_fastHashRule the marker is stripped and the UNI jump
++		 * table maps logical 6 to raw gemport_uni 7, stored at w[0][14..29].
++		 * TCONT and queue stay zero; the following switch/UNI stage resolves
++		 * the physical egress after the L3 modification.  Do not use the
++		 * PON bearer fields or the old ZWRT direct-out-port encoding here.
+ 		 */
+ 		dir = ZX_PP_DIR_UP;
+-		tcont_idx = in_port;
++		tcont_idx = 0;
++		gem_field = 7U;
+ 		is_uni_l3 = true;
+ 	} else {
+ 		ret = zx_pp_dbg_rej(offload, 41);
+@@ -1822,9 +1823,9 @@
+ 	if (ret)
+ 		goto err_rel_nh;
+ 
+-	tcont_field = is_uni_l3 ? (u32)in_port :
++	tcont_field = is_uni_l3 ? 0U :
+ 		      ((dir == ZX_PP_DIR_UP) ? ((u32)tcont_idx & 0x1fU) : 0U);
+-	queue_field = is_uni_l3 ? (u32)out_port :
++	queue_field = is_uni_l3 ? 0U :
+ 		      ((dir == ZX_PP_DIR_UP) ? ((u32)cur_pcp & 0x7U) : 0U);
+ 	{
+ 		u32 dev_mtu = READ_ONCE(outdev->mtu);
